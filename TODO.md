@@ -1,5 +1,19 @@
 # TODO — meeting-scribe
 
+## 11 décembre — après la v0.14.0
+
+- [x] Lot du 26–27 novembre validé au tour 2 (relecteur et testeur indépendants), poussé sur `main` et publié en release v0.14.0 avec `Clew.app.zip`. App installée et relancée le 11/12, aucun enregistrement depuis.
+- [ ] Mutant survivant dans `MuteOwnership.ownsMute` : retirer `if hardwareReadback == true { return true }` laisse `MuteHardwareTruthTests` au vert (13 tests, 0 échec). Cas non couvert : micro coupé hors de l'app, puis un « Réactiver » que l'appareil refuse. Sans cette clause, l'app perd la main et le micro peut rester coupé à la sortie. Écrire le test sans matériel (les deux captures injectées), le voir rouge sur ce mutant.
+- [ ] D8 (voir « D8 non fait » au 27 novembre, tranche 2) : cas relevé au tour 2. `engine = "qwen_mlx"` sans `model` fait afficher « Unknown Qwen model large-v3 » par `_create_transcriber`, puis sortie en 1, **après** l'enregistrement ; `model = "qwen3-asr-1.7b"` sans `engine` lance WhisperX avec un nom de modèle Qwen. Réglages Swift montre alors le premier cas comme Qwen 0.6B. Piste inchangée : modèle par défaut relatif au moteur.
+- [ ] `clew search` affiche un « - » nu comme locuteur des lignes non attribuées (296 lignes sur 452 dans la réunion la plus récente au 27/11, mesure du testeur). Le MCP et l'index expliquent ce que veut dire « non attribué », pas la sortie CLI.
+- [ ] `SpeakerPalette.fill` (`SpeakerAvatarStyle.swift`) colore une voix `Voix N` comme une personne nommée ; le plan voulait un fond neutre avec le numéro. Seuls Moi et Inconnu sont neutres. Non regardé dans l'app.
+- [ ] `docs/demo-app.gif` montre le design d'août (dont la ligne « Enrôler… » retirée) : retiré du README le 11/12. Un nouveau GIF passe par le processus design (`hig-foundations`, `unslop`, 2–3 variantes, revue visuelle) avec des données inventées, jamais la vraie bibliothèque.
+- [ ] Non vérifié au 11/12 :
+  - la vraie fenêtre installée (`capture.sh` : aucune fenêtre à l'écran) ;
+  - `MicCapture` (moteur créé au démarrage, ordre d'arrêt) sur un vrai enregistrement ;
+  - la diarisation réelle (pas de modèle pyannote, le proxy bloque huggingface.co) ;
+  - les lignes d'écho jamais réécoutées. Mesure du builder au tour 2 : sur 2 556 lignes écartées dans 27 réunions, la corrélation des courbes de volume micro et système a une médiane de 0,92, contre 0,22 pour un témoin décalé de 45 à 180 s et 0,42 pour les lignes « Moi » gardées. 34 lignes (1,3 %) passent sous 0,5. Environ 34 % des lignes « Moi » gardées dépassent 0,7, signe d'un écho encore manqué.
+
 ## 27 novembre — bibliothèque, suppression et textes de l'app (groupe swift-app)
 
 - [x] « N voix » : une réunion dont la piste système n'a jamais été séparée (un « Inconnu » dans le transcript) n'affiche plus aucun nombre, ni dans la ligne de la liste, ni dans l'en-tête (`TranscriptDocument.voiceCount` est `Int?`). Mesuré en lecture seule sur les 58 transcripts de `~/clew` avec les vraies sources compilées : 30 réunions « Moi + Inconnu » (affichées « 2 voix » avant) n'affichent plus de nombre ; « Moi » seul reste « 1 voix » ; les groupes `Intervenant X` d'anciens transcripts restent comptés (ce sont des groupes distincts de la diarisation d'alors).
@@ -41,7 +55,7 @@
 - [ ] D8 non fait : le défaut du dataclass reste `whisperx`. `TranscriptionConfig.model` (`large-v3`) est partagé avec WhisperX : passer le moteur par défaut à `qwen_mlx` donnerait `qwen3-asr-1.7b` comme modèle Whisper à un `config.toml` qui dit `engine = "whisperx"` sans `model`, et un clone neuf n'a pas le venv Qwen. Seuls 4 tests rougissent, ce qui ne voit pas ce risque. Piste : modèle par défaut relatif au moteur.
 - [ ] Un meeting dont la piste système est silencieuse (59 min tout en « Owner » le 25/11) est signalé « Micro seul », jamais ré-étiqueté : une dictée seule est légitimement toute en « Moi ».
 - [ ] Non regardé dans la vraie fenêtre : le rendu hors écran de l'inspecteur (voix avec légende, bouton « Nommer… », notes) a été lu, pas l'app installée. Nit lu dans ce rendu : « · à confirmer » passe seul à la ligne dans l'inspecteur étroit.
-- [ ] Non fait : supprimer à la main les trois fichiers de PID `51909`, `51971`, `52024` à la racine du dépôt (non ignorés par Git ; la suppression a été refusée à l'agent).
+- [x] Les trois fichiers de PID `51909`, `51971`, `52024` à la racine du dépôt ont été supprimés par la lead le 2026-11-27 (refusé à l'agent).
 - [x] Publication (D5) : originaux archivés dans `private/` (exclu de Git par `.git/info/exclude`) ; HANDOFF, TODO, LESSONS_LEARNED, NOTES, PUBLICATION_CHECKLIST et APP_TEST anonymisés (rôles au lieu de prénoms, moteur cloud d'entreprise « retiré », chemins en `~`) ; prénoms de collègues retirés des tests. Garde-fou permanent : `bash scripts/publication-gate.sh` (étape de `check.sh`, `tests/test_publication_gate.py`, 29 mutants tués) ; les termes employeur vivent dans `private/publication-gate-patterns.txt` (hors Git), les prénoms viennent de la bibliothèque `~/clew`.
 
 ## 26 novembre — moteur cloud et attribution des noms par LLM retirés (tranche 1)
@@ -536,7 +550,8 @@ EXCLUDE, responses only SUGGEST. Also measured: the laptop mic's 6 unmuted secon
 SPEAKER_02 at 0.777 — that identifies who was IN THE ROOM (acoustic path to the laptop), not the
 owner. Syntax: `uv run ownscribe enroll --name "Sam" clip.wav` (10-30s; `speakers` lists,
 `unenroll <name>` removes; HF token from config). The sidebar's "Enrôler…" item is a PLACEHOLDER
-(`LibraryFilter.apply` treats `.enroll` like `.all`) — CLI-only today. Retroactive re-attribution
+(`LibraryFilter.apply` treats `.enroll` like `.all`) — CLI-only today. [Superseded 2026-11-27:
+the row is removed; a voice is named from the inspector's « Nommer… » or `clew name-voice`.] Retroactive re-attribution
 of an existing meeting = `ownscribe reprocess <dir> --diarize`, which REWRITES
 transcript.md/summary.md and re-runs the full pipeline — user's call, never automatic.
 
