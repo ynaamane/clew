@@ -2,7 +2,7 @@ import Foundation
 
 public struct OwnscribeBinaryResolver {
     // Matches the real, deliberately-unrenamed repo checkout directory name
-    // (/Users/yanisnaamane/meeting-scribe stays meeting-scribe; only the product
+    // (~/meeting-scribe stays meeting-scribe; only the product
     // and package are called clew now).
     public static let defaultRepoRelativePath = "meeting-scribe"
 

@@ -11,14 +11,14 @@ final class SpeakerAvatarInitialsTests: XCTestCase {
             let label = SpeakerAvatarStyle.displayLabel(for: speaker)
             XCTAssertLessThanOrEqual(
                 label.count, discBudget,
-                "\(speaker) renders as \"\(label)\" (\(label.count) chars) inside an 18pt circle at 9pt bold — measured in a render, \"Unknown\" spilled OUTSIDE the disc in dark mode and clipped to \"kno\" in light mode. The disc fits about \(discBudget) characters. A label is an initial, not a name; the full name is already displayed next to the avatar.")
+                "\(speaker) renders as \"\(label)\" (\(label.count) chars) inside a 20pt circle at 11pt semibold — measured in a render, \"Unknown\" spilled OUTSIDE the disc in dark mode and clipped to \"kno\" in light mode. The disc fits about \(discBudget) characters. A label is an initial, not a name; the full name is already displayed next to the avatar.")
         }
     }
 
     func testOwnerAndUnknownBecomeInitialsRatherThanClippedWords() {
         XCTAssertEqual(
-            SpeakerAvatarStyle.displayLabel(for: "Owner"), "O",
-            "Owner is you. One letter, and the green colour plus the adjacent name carry the rest.")
+            SpeakerAvatarStyle.displayLabel(for: "Owner"), "M",
+            "Owner is displayed as Moi, so the avatar carries the M of the word printed next to it, not the O of a label nobody reads.")
         XCTAssertEqual(
             SpeakerAvatarStyle.displayLabel(for: "Unknown"), "?",
             "An unidentified speaker is genuinely unknown, so a question mark says that in one glyph, where a clipped \"kno\" says nothing. This is the state EVERY meeting on disk is in, because none has enrolled voices.")
@@ -32,21 +32,20 @@ final class SpeakerAvatarInitialsTests: XCTestCase {
         XCTAssertEqual(SpeakerAvatarStyle.displayLabel(for: "Léa_B"), "LB")
     }
 
-    func testDiarizedLabelsKeepTheirTwoDigitNumber() {
-        XCTAssertEqual(
-            SpeakerAvatarStyle.displayLabel(for: "SPEAKER_00"), "00",
-            "the digits ARE the identity for an un-enrolled diarized speaker and they already fit")
-        XCTAssertEqual(SpeakerAvatarStyle.displayLabel(for: "SPEAKER_10"), "10")
+    func testAnUnnamedVoiceShowsItsNumberWhichAlreadyFitsTheDisc() {
+        XCTAssertEqual(SpeakerAvatarStyle.displayLabel(for: "Voix 1"), "1")
+        XCTAssertEqual(SpeakerAvatarStyle.displayLabel(for: "SPEAKER_00"), "1", "a raw id is shown as the voice it stands for")
+        XCTAssertEqual(SpeakerAvatarStyle.displayLabel(for: "SPEAKER_10"), "11")
     }
 
-    func testTwoDifferentSpeakersDoNotCollapseOntoTheSameInitial() {
+    func testTwoDifferentSpeakersMayShareAnInitialAndTheNameBesideItSeparatesThem() {
         let sam = SpeakerAvatarStyle.displayLabel(for: "Sam")
         let sofia = SpeakerAvatarStyle.displayLabel(for: "Sofia")
 
         XCTAssertEqual(sam, sofia, "two names sharing an initial DO share a glyph, that is expected")
         XCTAssertNotEqual(
-            SpeakerAvatarStyle.color(for: "Sam"), SpeakerAvatarStyle.color(for: "Sofia"),
-            "which is why the COLOUR has to separate them. An initial alone is not an identity, and the avatar's whole job is telling two speakers apart at a glance.")
+            SpeakerDisplay.name(for: "Sam"), SpeakerDisplay.name(for: "Sofia"),
+            "identity is never colour or initial alone: the full name is printed next to the avatar")
     }
 
     func testAThreePartNameStillFitsTheDisc() {

@@ -1,0 +1,1070 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Clew · Relevé : qui parle, quand, et la preuve</title>
+<style>
+:root{--content:#FFFFFF;
+--list:#F6F7F8;
+--win:#E8EAED;
+--sidebar:#EEF0F2;
+--inspector:#F6F7F8;
+--menu:#FAFAFB;
+--text:#16181B;
+--text2:#565C64;
+--hair:rgba(22,24,27,.08);
+--hair2:rgba(22,24,27,.16);
+--quat:rgba(22,24,27,.05);
+--glass:rgba(255,255,255,.72);
+--accent:#5B49D6;
+--on-accent:#FFFFFF;
+--sel:color-mix(in srgb,var(--accent) 12%,var(--list));
+--sel-sb:color-mix(in srgb,var(--accent) 12%,var(--sidebar));
+--line-hover:color-mix(in srgb,var(--accent) 8%,var(--content));
+--line-anchor:color-mix(in srgb,var(--accent) 11%,var(--content));
+--ok:#1D7F3E;
+--warn:#B25000;
+--warn-fill:color-mix(in srgb,#FF9500 14%,var(--content));
+--warn-fill-menu:color-mix(in srgb,#FF9500 14%,var(--menu));
+--rec:#D70015;
+--btn:#16181B;
+--on-btn:#FFFFFF;
+--rec-on-btn:#FF5348;
+--env:#7D848E;
+--lane-me:#3A3F46;
+--lane-track:rgba(22,24,27,.05);
+--v1:#009494;
+--v2:#9C7C22;
+--v3:#B16389;
+--v4:#3788BB;
+--v1-ink:#005657;
+--v2-ink:#5C4400;
+--v3-ink:#6B314E;
+--v4-ink:#034D73;
+--v-tint:16%;
+--scrim:rgba(22,24,27,.06);
+--warn-glyph:#FFFFFF;color-scheme:light;}
+@media (prefers-color-scheme:dark){:root:not([data-theme]){--content:#131518;
+--list:#181B1F;
+--win:#0E1013;
+--sidebar:#1C1F24;
+--inspector:#181B1F;
+--menu:#22262B;
+--text:#E6E8EB;
+--text2:#9AA1AA;
+--hair:rgba(230,232,235,.10);
+--hair2:rgba(230,232,235,.20);
+--quat:rgba(230,232,235,.06);
+--glass:rgba(230,232,235,.09);
+--accent:#A79CF5;
+--on-accent:#131518;
+--sel:color-mix(in srgb,var(--accent) 16%,var(--list));
+--sel-sb:color-mix(in srgb,var(--accent) 16%,var(--sidebar));
+--line-hover:color-mix(in srgb,var(--accent) 10%,var(--content));
+--line-anchor:color-mix(in srgb,var(--accent) 15%,var(--content));
+--ok:#3DCC6A;
+--warn:#FF9F0A;
+--warn-fill:color-mix(in srgb,#FF9F0A 16%,var(--content));
+--warn-fill-menu:color-mix(in srgb,#FF9F0A 16%,var(--menu));
+--rec:#FF453A;
+--btn:#E6E8EB;
+--on-btn:#131518;
+--rec-on-btn:#D70015;
+--env:#6E7681;
+--lane-me:#C9CDD3;
+--lane-track:rgba(230,232,235,.06);
+--v1:#2CB3B3;
+--v2:#BB9A46;
+--v3:#D281A8;
+--v4:#58A7DC;
+--v1-ink:#95E1E0;
+--v2-ink:#E6CF98;
+--v3-ink:#F8BDD8;
+--v4-ink:#A4D8FE;
+--v-tint:22%;
+--scrim:rgba(0,0,0,.35);
+--warn-glyph:#131518;color-scheme:dark;}}
+[data-theme="light"]{--content:#FFFFFF;
+--list:#F6F7F8;
+--win:#E8EAED;
+--sidebar:#EEF0F2;
+--inspector:#F6F7F8;
+--menu:#FAFAFB;
+--text:#16181B;
+--text2:#565C64;
+--hair:rgba(22,24,27,.08);
+--hair2:rgba(22,24,27,.16);
+--quat:rgba(22,24,27,.05);
+--glass:rgba(255,255,255,.72);
+--accent:#5B49D6;
+--on-accent:#FFFFFF;
+--sel:color-mix(in srgb,var(--accent) 12%,var(--list));
+--sel-sb:color-mix(in srgb,var(--accent) 12%,var(--sidebar));
+--line-hover:color-mix(in srgb,var(--accent) 8%,var(--content));
+--line-anchor:color-mix(in srgb,var(--accent) 11%,var(--content));
+--ok:#1D7F3E;
+--warn:#B25000;
+--warn-fill:color-mix(in srgb,#FF9500 14%,var(--content));
+--warn-fill-menu:color-mix(in srgb,#FF9500 14%,var(--menu));
+--rec:#D70015;
+--btn:#16181B;
+--on-btn:#FFFFFF;
+--rec-on-btn:#FF5348;
+--env:#7D848E;
+--lane-me:#3A3F46;
+--lane-track:rgba(22,24,27,.05);
+--v1:#009494;
+--v2:#9C7C22;
+--v3:#B16389;
+--v4:#3788BB;
+--v1-ink:#005657;
+--v2-ink:#5C4400;
+--v3-ink:#6B314E;
+--v4-ink:#034D73;
+--v-tint:16%;
+--scrim:rgba(22,24,27,.06);
+--warn-glyph:#FFFFFF;color-scheme:light;}
+[data-theme="dark"]{--content:#131518;
+--list:#181B1F;
+--win:#0E1013;
+--sidebar:#1C1F24;
+--inspector:#181B1F;
+--menu:#22262B;
+--text:#E6E8EB;
+--text2:#9AA1AA;
+--hair:rgba(230,232,235,.10);
+--hair2:rgba(230,232,235,.20);
+--quat:rgba(230,232,235,.06);
+--glass:rgba(230,232,235,.09);
+--accent:#A79CF5;
+--on-accent:#131518;
+--sel:color-mix(in srgb,var(--accent) 16%,var(--list));
+--sel-sb:color-mix(in srgb,var(--accent) 16%,var(--sidebar));
+--line-hover:color-mix(in srgb,var(--accent) 10%,var(--content));
+--line-anchor:color-mix(in srgb,var(--accent) 15%,var(--content));
+--ok:#3DCC6A;
+--warn:#FF9F0A;
+--warn-fill:color-mix(in srgb,#FF9F0A 16%,var(--content));
+--warn-fill-menu:color-mix(in srgb,#FF9F0A 16%,var(--menu));
+--rec:#FF453A;
+--btn:#E6E8EB;
+--on-btn:#131518;
+--rec-on-btn:#D70015;
+--env:#6E7681;
+--lane-me:#C9CDD3;
+--lane-track:rgba(230,232,235,.06);
+--v1:#2CB3B3;
+--v2:#BB9A46;
+--v3:#D281A8;
+--v4:#58A7DC;
+--v1-ink:#95E1E0;
+--v2-ink:#E6CF98;
+--v3-ink:#F8BDD8;
+--v4-ink:#A4D8FE;
+--v-tint:22%;
+--scrim:rgba(0,0,0,.35);
+--warn-glyph:#131518;color-scheme:dark;}
+@font-face{font-family:"SF Mono Local";src:local("SF Mono"),local("SFMono-Regular"),local("SF-Mono-Regular"),url("file:///System/Applications/Utilities/Terminal.app/Contents/Resources/Fonts/SF-Mono-Regular.otf");font-weight:400}
+@font-face{font-family:"SF Mono Local";src:local("SF Mono Medium"),local("SFMono-Medium"),url("file:///System/Applications/Utilities/Terminal.app/Contents/Resources/Fonts/SF-Mono-Medium.otf");font-weight:500}
+:root{--font-ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;--font-mono:"SF Mono Local","SF Mono",ui-monospace,Menlo,monospace}
+*{box-sizing:border-box;margin:0;padding:0;transition:none!important;animation:none!important;scroll-behavior:auto!important}
+html{background:var(--win);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+body{font:13px/20px var(--font-ui);color:var(--text);font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ic.sm{width:12px;height:12px}
+.mono,.m{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* ---------- page chrome (hidden in frame mode) ---------- */
+.page{max-width:1520px;margin:0 auto;padding:24px 24px 64px}
+.pbar{position:sticky;top:0;z-index:50;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding:12px 16px;margin:0 0 24px;background:var(--content);border:1px solid var(--hair);border-radius:12px;font-size:12px;line-height:16px}
+.pbar label{color:var(--text2);margin-right:4px}
+.tgl{display:inline-flex;border:1px solid var(--hair2);border-radius:8px;overflow:hidden}
+.tgl button{padding:4px 10px;color:var(--text2)}
+.tgl button[aria-pressed=true]{background:var(--text);color:var(--content)}
+.pbar .hint{color:var(--text2);margin-left:auto}
+.pt{font:600 15px/20px var(--font-ui);margin:40px 0 4px}
+.ps{color:var(--text2);font-size:12px;line-height:16px;margin-bottom:16px;max-width:760px}
+.stage{overflow:auto;padding:0 0 4px}
+.notes{max-width:1040px;font-size:13px;line-height:20px}
+.notes h2{font:600 15px/20px var(--font-ui);margin:40px 0 8px}
+.notes p,.notes li{color:var(--text)}
+.notes ul{padding-left:20px;margin:4px 0}
+.notes li{margin:4px 0}
+.notes .dim{color:var(--text2)}
+.notes table{border-collapse:collapse;width:100%;font-size:12px;line-height:16px;margin:8px 0 16px}
+.notes th,.notes td{text-align:left;padding:4px 8px;border-bottom:1px solid var(--hair);vertical-align:top}
+.notes th{font-weight:500;color:var(--text2)}
+.notes td.n{font-family:var(--font-mono);text-align:right;white-space:nowrap}
+.notes .ok{color:var(--ok)}
+.notes .bad{color:var(--warn)}
+.notes code{font-family:var(--font-mono);font-size:12px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:0}
+body.frame .page{max-width:none;padding:0;margin:0}
+body.frame .pbar,body.frame .pt,body.frame .ps,body.frame .notes,body.frame .sect:not(.on){display:none}
+body.frame{background:transparent}
+html.fr{background:transparent}
+
+/* ---------- window ---------- */
+.win{position:relative;width:var(--ww,1440px);height:var(--wh,900px);border-radius:20px;overflow:hidden;background:var(--win);color:var(--text);display:grid;grid-template-columns:216px 320px minmax(0,1fr) var(--iw,280px);font:13px/20px var(--font-ui);flex:none}
+.win.noinsp{--iw:0px}
+.sb{grid-column:1;margin:8px 0 8px 8px;width:200px;border-radius:16px;background:var(--sidebar);border:1px solid var(--hair);position:relative;padding-top:56px;display:flex;flex-direction:column}
+.lights{position:absolute;left:16px;top:16px;display:flex;gap:8px}
+.lights i{width:12px;height:12px;border-radius:50%;display:block}
+.lights i:nth-child(1){background:#FF5F57}.lights i:nth-child(2){background:#FEBC2E}.lights i:nth-child(3){background:#28C840}
+.sb-tog{position:absolute;right:8px;top:12px;width:28px;height:28px;display:grid;place-items:center;border-radius:8px;color:var(--text2)}
+.sb h4{font:600 12px/16px var(--font-ui);color:var(--text2);padding:0 20px;margin:0 0 4px}
+.sb-sec+.sb-sec{margin-top:20px}
+.sb-i{white-space:nowrap;display:flex;align-items:center;gap:8px;height:32px;margin:0 8px 2px;padding:0 8px 0 10px;border-radius:8px;width:calc(100% - 16px)}
+.sb-i .ic{color:var(--text2)}
+.sb-i.sel{background:var(--sel-sb)}
+.sb-i.sel .ic{color:var(--accent)}
+.sb-i .cnt{margin-left:auto;font:12px/16px var(--font-mono);color:var(--text2)}
+.enrol{display:inline-flex;align-items:center;gap:8px;height:32px;margin:0 12px;padding:0 12px 0 10px;border:1px solid var(--hair2);border-radius:8px}
+.enrol .ic{color:var(--text2)}
+.top{position:absolute;left:216px;right:0;top:0;height:52px;display:flex;align-items:center;z-index:8;pointer-events:none}
+.top>*{pointer-events:auto}
+.ttl{width:320px;padding:0 16px;flex:none}
+.ttl b{display:block;font:600 13px/16px var(--font-ui)}
+.ttl span{display:block;font:12px/16px var(--font-ui);color:var(--text2)}
+.tools{display:flex;align-items:center;gap:12px;flex:1;min-width:0;padding:0 16px}
+.tools .sp{flex:1}
+.grp{display:flex;align-items:center;height:36px;padding:2px;border-radius:18px;background:var(--glass);border:1px solid var(--hair);backdrop-filter:blur(24px) saturate(1.6)}
+.tb{display:flex;align-items:center;justify-content:center;gap:2px;height:30px;min-width:32px;padding:0 8px;border-radius:15px;color:var(--text)}
+.tb:hover{background:var(--quat)}
+.tb[aria-pressed=true]{background:var(--quat)}
+.tb[disabled]{color:var(--text2)}
+.rec{display:flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 16px 0 14px;border-radius:18px;background:var(--btn);color:var(--on-btn);font:500 13px/16px var(--font-ui);white-space:nowrap}
+.rec.idle{padding:0;width:36px}
+.rec .dot{width:8px;height:8px;border-radius:50%;background:var(--rec-on-btn);flex:none}
+.rec .tm{font:500 13px/16px var(--font-mono);margin-left:2px}
+.search{display:flex;align-items:center;gap:8px;width:176px;height:36px;padding:0 12px;border-radius:18px;background:var(--glass);border:1px solid var(--hair);color:var(--text2);backdrop-filter:blur(24px) saturate(1.6)}
+
+.col-list{grid-column:2;background:var(--list);border-right:1px solid var(--hair);padding-top:52px;min-height:0;overflow:hidden}
+.day{height:28px;padding:0 16px;display:flex;align-items:center;font:500 12px/16px var(--font-ui);color:var(--text2)}
+.row{display:grid;grid-template-columns:44px minmax(0,1fr) 52px 12px;column-gap:8px;align-items:center;height:40px;margin:0 8px;padding:0 8px;border-radius:8px;position:relative;width:calc(100% - 16px);text-align:left}
+.row::after{content:"";position:absolute;left:8px;right:8px;bottom:0;height:1px;background:var(--hair)}
+.row.sel{background:var(--sel)}
+.row.sel::after,.row:has(+.row.sel)::after,.row:has(+.day)::after{display:none}
+.row:hover:not(.sel){background:var(--quat)}
+.row .t{font:12px/16px var(--font-mono);color:var(--text2);align-self:start;padding-top:4px}
+.row .x{font:13px/16px var(--font-ui);color:var(--text);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;align-self:center}
+.row .x.stat{color:var(--text2)}
+.row .r{display:flex;flex-direction:column;align-items:flex-end;font:12px/16px var(--font-mono);color:var(--text2);align-self:start;padding-top:4px}
+.row .r .v{display:inline-flex;align-items:center;gap:4px}
+.row .r .v .ic{width:12px;height:12px}
+.row .ind{display:grid;place-items:center;color:var(--text2)}
+.row .ind .ic{width:12px;height:12px}
+.row .ind.warn{color:var(--warn)}
+.row .ind.warn .ic{fill:none}
+.row .prog{display:flex;align-items:center;height:16px}
+.row .prog i{display:block;width:44px;height:4px;border-radius:2px;background:var(--hair2);position:relative;overflow:hidden}
+.row .prog i::after{content:"";position:absolute;left:0;top:0;bottom:0;width:50%;border-radius:2px;background:var(--text2)}
+
+.col-detail{container:detail/inline-size;grid-column:3;background:var(--content);padding-top:52px;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative}
+.errbar{margin:8px 36px 0 24px;max-width:616px;display:flex;align-items:flex-start;gap:8px;padding:8px 8px 8px 12px;border-radius:8px;background:var(--warn-fill);font:12px/16px var(--font-ui)}
+.errbar .ic{color:var(--warn);margin-top:0}
+.errbar .tx{flex:1}
+.errbar button{width:24px;height:24px;display:grid;place-items:center;border-radius:6px;margin:-4px 0}
+.errbar button:hover{background:var(--quat)}
+.errbar button .ic{color:var(--text)}
+.scroll{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+.hdr{padding:16px 36px 12px 24px;max-width:676px}
+.h-title{font:600 15px/20px var(--font-ui);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;text-wrap:balance}
+.h-facts{margin-top:4px;font:12px/16px var(--font-ui);color:var(--text2)}
+.h-facts .m{font-size:12px}
+.h-tech{margin-top:8px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.h-tech .chip{flex:0 1 auto}
+.h-eng{font:12px/16px var(--font-ui);color:var(--text2)}
+.chip{display:inline-flex;align-items:stretch;height:28px;min-width:0;max-width:100%;border-radius:8px;border:1px solid var(--hair2);background:var(--quat);font:11px/16px var(--font-mono);color:var(--text);position:relative}
+.chip:hover{background:var(--hair)}
+.chip.block{display:flex;width:100%}
+.chip .c-stub{display:flex;align-items:center;padding:0 8px;color:var(--text2);border-right:1px dashed var(--hair2);flex:none}
+.chip .c-body{position:relative;display:flex;align-items:center;min-width:0;padding:0 10px;flex:1 1 auto;overflow:hidden}
+.chip .c-t{white-space:nowrap;min-width:0;overflow:hidden}
+.chip .c-ic{display:flex;align-items:center;padding:0 8px;color:var(--text2);flex:none}
+.chip .c-ic .t{display:none}
+.chip .c-ok{position:absolute;inset:0;display:none;align-items:center;padding:0 10px;font:500 12px/16px var(--font-ui)}
+.chip.copied .c-t{visibility:hidden}
+.chip.copied .c-ok{display:flex}
+.chip.copied .c-ic .cpi{display:none}
+.chip.copied .c-ic .t{display:block}
+.chip.copied .c-ic{color:var(--ok)}
+.chip.copied{background:var(--hair)}
+.chip.quiet{border-color:transparent;background:transparent;margin-left:-8px;width:calc(100% + 8px)}
+.chip.quiet .c-stub{border-right-color:transparent}
+.chip.quiet .c-t{color:var(--text2)}
+.chip.quiet .c-ic{opacity:0}
+.rcn:hover .chip.quiet,.rcn.hov .chip.quiet{border-color:var(--hair2);background:var(--quat)}
+.rcn:hover .chip.quiet .c-stub,.rcn.hov .chip.quiet .c-stub{border-right-color:var(--hair2)}
+.rcn:hover .chip.quiet .c-t,.rcn.hov .chip.quiet .c-t{color:var(--text)}
+.rcn:hover .chip.quiet .c-ic,.rcn.hov .chip.quiet .c-ic{opacity:1}
+.rcn.hov{background:var(--quat)}
+.callout{margin:0 36px 8px 24px;max-width:616px;display:flex;gap:8px;align-items:flex-start;padding:8px 12px;border-radius:8px;background:var(--quat);font:12px/16px var(--font-ui);color:var(--text)}
+.callout .ic{color:var(--text2);margin-top:0}
+
+.tl{position:sticky;top:0;z-index:4;background:var(--content);padding:4px 36px 4px 24px;max-width:676px;border-bottom:1px solid transparent}
+.win:not(.tall) .tl{position:static}
+.tl.stuck{border-bottom-color:var(--hair)}
+.tl-in{display:grid;grid-template-columns:44px minmax(0,1fr)}
+.tl-lab{padding-top:44px}
+.tl-lab .lk{height:20px;display:flex;align-items:center;justify-content:center;padding-right:10px}
+.lk .av{width:16px;height:16px;font-size:11px}
+.tl-plot{position:relative;padding-top:16px}
+.env{display:block;width:100%;height:24px;margin-bottom:4px}
+.lane{position:relative;height:20px}
+.lane .track{position:absolute;left:0;right:0;top:5px;height:10px;border-radius:3px;background:var(--lane-track)}
+.lane .seg{position:absolute;top:5px;height:10px;min-width:2px;border-radius:2px;background:var(--vc)}
+.lane .seg.on{outline:2px solid var(--accent);outline-offset:1px;z-index:2}
+.axis{position:relative;height:20px}
+.axis .tk{position:absolute;top:4px;font:11px/16px var(--font-mono);color:var(--text2);transform:translateX(-50%);white-space:nowrap}
+.axis .tk.first{transform:none}
+.grid{position:absolute;left:0;right:0;top:16px;bottom:20px;pointer-events:none}
+.grid i{position:absolute;top:0;bottom:0;width:1px;background:var(--hair)}
+.marker{position:absolute;top:16px;bottom:20px;width:2px;margin-left:-1px;background:var(--accent);pointer-events:none;display:none;z-index:3}
+.marker.on{display:block}
+.marker .flag{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);height:16px;padding:0 6px;border-radius:6px 6px 0 0;background:var(--accent);color:var(--on-accent);font:500 11px/16px var(--font-mono);white-space:nowrap}
+
+.tr{padding:12px 36px 56px 24px;max-width:676px}
+.fold{display:flex;align-items:center;gap:8px;width:min(560px,calc(100% - 56px));height:32px;margin:0 0 12px 56px;padding:0 12px;border-radius:8px;background:var(--quat);font:12px/16px var(--font-ui);color:var(--text2)}
+.fold .chev{transform:none}
+.fold[aria-expanded=true] .chev{transform:rotate(90deg)}
+.fold b{font-weight:500;white-space:nowrap}
+.fold .pv{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:0 8px;height:16px;overflow:hidden}
+.fold .pv span{white-space:nowrap}
+.fold-body{margin:-4px 0 12px 56px;max-width:560px;font:12px/16px var(--font-ui);color:var(--text2)}
+.fold-body div{display:grid;grid-template-columns:44px 72px 1fr;padding:2px 0}
+.fold-body .more{color:var(--text2)}
+.fold-body .m{font-size:11px}
+.s-me{--vc:var(--lane-me);--vc-ink:var(--text)}
+.s-sol{--vc:var(--v1);--vc-ink:var(--v1-ink)}
+.s-aur{--vc:var(--v2);--vc-ink:var(--v2-ink)}
+.s-tip{--vc:var(--v3);--vc-ink:var(--v3-ink)}
+.s-ily{--vc:var(--v4);--vc-ink:var(--v4-ink)}
+.av{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font:600 11px/1 var(--font-ui);background:color-mix(in srgb,var(--vc) var(--v-tint),transparent);color:var(--vc-ink);flex:none}
+.s-me .av{background:color-mix(in srgb,var(--lane-me) 12%,transparent)}
+.turn{position:relative;padding:0 0 12px}
+.turn::before{content:"";position:absolute;left:44px;top:4px;bottom:16px;width:2px;border-radius:1px;background:var(--vc);z-index:1}
+.turn-h{display:grid;grid-template-columns:44px 12px minmax(0,560px);height:24px;align-items:center}
+.turn-h .who{grid-column:3;display:flex;align-items:center;gap:8px;font:600 13px/20px var(--font-ui)}
+.ln{display:grid;grid-template-columns:44px 12px minmax(0,560px) 36px;align-items:start;padding:2px 0;border-radius:8px;position:relative}
+.ln:hover,.ln.hover,.ln:focus-visible{background:var(--line-hover)}
+.ln.anchor{background:var(--line-anchor)}
+.tr:has(.ln.hover) .ln.anchor:not(.hover),.tr:has(.ln:hover) .ln.anchor:not(:hover){background:transparent}
+.tr:has(.ln.hover) .ln.anchor:not(.hover) .tc,.tr:has(.ln:hover) .ln.anchor:not(:hover) .tc{color:var(--text2)}
+.ln.copied{background:var(--line-hover)}
+.ln .tc{grid-column:1;text-align:right;padding-right:10px;font:11px/20px var(--font-mono);color:var(--text2);cursor:pointer}
+.ln:hover .tc,.ln.hover .tc,.ln:focus-visible .tc,.ln.anchor .tc,.ln.copied .tc{color:var(--accent)}
+.ln .tx{grid-column:3;font:13px/20px var(--font-ui);color:var(--text);text-wrap:pretty}
+.ln .cp{grid-column:4;justify-self:end;display:none;align-items:center;justify-content:center;min-width:28px;height:20px;color:var(--accent);padding:0 4px;font:500 11px/20px var(--font-ui)}
+.ln:hover .cp,.ln.hover .cp,.ln:focus-visible .cp{display:flex}
+.ln.copied .cp{display:flex}
+.ln .cp .ok{display:none}
+.ln .cp .t{display:none}
+.ln.copied .cp .ok{display:inline}
+.ln.copied .cp .t{display:inline-block;margin-right:4px}
+.ln.copied .cp .cpi{display:none}
+.ln .tip{display:none;position:absolute;right:0;top:100%;margin-top:4px;z-index:6;height:28px;align-items:center;padding:0 10px;border-radius:8px;border:1px solid var(--hair2);background:var(--menu);font:11px/16px var(--font-mono);color:var(--text);white-space:nowrap;max-width:100%;overflow:hidden}
+.ln.hover.showtip .tip,.ln .tc:hover~.tip,.ln .cp:hover~.tip{display:flex}
+.ln.copied .tip{display:none!important}
+.empty-tr{padding:32px 0;color:var(--text2)}
+
+.col-insp{grid-column:4;background:var(--inspector);border-left:1px solid var(--hair);padding-top:52px;min-width:0;min-height:0;overflow:hidden}
+.insp-in{height:100%;overflow-y:auto;scrollbar-width:none}
+.insp-in::-webkit-scrollbar{display:none}
+.sec{padding:12px 16px;border-bottom:1px solid var(--hair)}
+.sec:last-child{border-bottom:0}
+.sec h3{font:500 12px/16px var(--font-ui);color:var(--text2);margin-bottom:6px;display:flex;gap:4px;align-items:baseline}
+.sec h3 .m{font-size:12px;color:var(--text)}
+.sec p{font:12px/16px var(--font-ui)}
+.sec .none{color:var(--text)}
+.kp{display:grid;grid-template-columns:minmax(0,1fr) 48px;column-gap:8px;align-items:start;font:12px/16px var(--font-ui);margin-bottom:8px}
+.kp:last-child{margin-bottom:0}
+.kp .evs{display:flex;flex-direction:column;gap:4px}
+.ev{display:inline-flex;align-items:center;justify-content:center;width:48px;height:20px;border:1px solid var(--hair2);border-radius:6px;font:11px/16px var(--font-mono);color:var(--text);background:var(--content)}
+.ev:hover,.ev.on{border-color:var(--accent);color:var(--accent)}
+.na{display:flex;align-items:center;gap:4px;margin-top:2px;color:var(--text2)}
+.na .ic{width:14px;height:14px;color:var(--warn)}
+.act{display:flex;gap:8px;font:12px/16px var(--font-ui);margin-bottom:8px}
+.act:last-child{margin-bottom:0}
+.act .ic{color:var(--text2);margin-top:0}
+.vchips{display:flex;flex-wrap:wrap;gap:8px}
+.vchip{display:inline-flex;align-items:center;gap:8px;height:28px;padding:0 10px 0 4px;border-radius:8px;border:1px solid var(--hair);background:var(--content);font:12px/16px var(--font-ui)}
+.trk{display:grid;grid-template-columns:16px minmax(0,1fr) auto 16px;column-gap:8px;align-items:center;height:24px;font:12px/16px var(--font-ui)}
+.trk .ic{color:var(--text2)}
+.trk .ic.ok{color:var(--ok)}
+.trk .ic.warn{color:var(--warn)}
+.trk .d{font:12px/16px var(--font-mono);color:var(--text2)}
+.trk .d.abs{font-family:var(--font-ui)}
+
+.empty{display:grid;place-items:center;height:100%;text-align:center;color:var(--text2)}
+.empty .in{max-width:320px;display:grid;gap:8px;justify-items:center}
+.empty h2{font:600 15px/20px var(--font-ui);color:var(--text)}
+.empty .rec{margin-top:8px;display:inline-flex}
+
+/* ---------- popover + menu bar ---------- */
+.sheet{background:var(--win);padding:32px;color:var(--text)}
+.sheet.pair2{display:grid;grid-template-columns:1fr 1fr;gap:0;padding:0}
+.theme-col{padding:32px;background:var(--win);color:var(--text);min-width:0}
+.theme-col h5{font:500 12px/16px var(--font-ui);color:var(--text2);margin:0 0 12px}
+.mbars{display:grid;grid-template-columns:1fr 1fr;gap:16px 16px;margin-bottom:32px}
+.mbar{display:flex;flex-direction:column;gap:8px}
+.mbar .cap{font:12px/16px var(--font-ui);color:var(--text);padding-left:4px}
+.mb{height:28px;border-radius:8px;background:var(--content);border:1px solid var(--hair);display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:0 12px;color:var(--text)}
+.mb .item{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 6px;border-radius:6px;font:500 12px/16px var(--font-mono)}
+.mb .item .dot{width:8px;height:8px;border-radius:50%;background:var(--rec);flex:none}
+.mb .item .ic{width:14px;height:14px}
+.mb .item .ic.warn{color:var(--warn);fill:currentColor}
+.mb .clock{font:12px/16px var(--font-ui);color:var(--text2)}
+.pops{display:grid;grid-template-columns:320px 320px;gap:24px;align-items:start}
+.pop{width:320px;border-radius:12px;background:var(--menu);border:1px solid var(--hair2);padding:12px;color:var(--text);box-shadow:var(--pop-shadow,none)}
+.pop .cap{font:12px/16px var(--font-ui);color:var(--text2);margin:0 0 8px}
+.pop .z{padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid var(--hair)}
+.pop .z:last-child{border:0;margin:0;padding:0}
+.pbtn{display:flex;align-items:center;gap:8px;width:100%;height:40px;padding:0 12px;border-radius:8px;background:var(--btn);color:var(--on-btn);font:500 13px/16px var(--font-ui)}
+.pbtn .dot{width:8px;height:8px;border-radius:50%;background:var(--rec-on-btn)}
+.pbtn .tm{margin-left:auto;font:500 13px/16px var(--font-mono)}
+.psub{margin-top:8px;font:12px/16px var(--font-ui);color:var(--text2)}
+.mic{display:flex;align-items:center;gap:8px;width:100%;height:36px;padding:0 8px;border-radius:8px;font:13px/16px var(--font-ui)}
+.mic:hover{background:var(--quat)}
+.mic .ic.ok{color:var(--ok)}
+.mic .kc{margin-left:auto;font:12px/16px var(--font-mono);color:var(--text2)}
+.mic .st{color:var(--text2)}
+.mban{display:flex;gap:8px;margin-top:8px;padding:8px 12px;border-radius:8px;background:var(--warn-fill-menu);font:13px/16px var(--font-ui);color:var(--text);text-wrap:balance}
+.mban .ic{color:var(--warn);margin-top:0;flex:none}
+.rcn{display:block;width:100%;padding:8px;border-radius:8px;text-align:left}
+.rcn:hover{background:var(--quat)}
+.rcn .l1{display:grid;grid-template-columns:44px minmax(0,1fr) 52px;column-gap:8px;font:13px/16px var(--font-ui)}
+.rcn .l1 .ex{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rcn .l1 .du{text-align:right}
+.rcn .l2{display:flex;margin-top:4px}
+.rcn .mt{font:12px/16px var(--font-mono);color:var(--text2)}
+.rcn .chip{flex:1;min-width:0;width:100%}
+.pfoot button{display:flex;align-items:center;width:100%;height:28px;padding:0 8px;border-radius:8px;font:13px/16px var(--font-ui)}
+.pfoot button:hover{background:var(--quat)}
+.pfoot .kc{margin-left:auto;font:12px/16px var(--font-mono);color:var(--text2)}
+.ctx{width:280px;border-radius:12px;background:var(--menu);border:1px solid var(--hair2);padding:6px;box-shadow:var(--pop-shadow,none)}
+.ctx .mi{display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;border-radius:6px;font:13px/16px var(--font-ui)}
+.ctx .mi:hover{background:var(--quat)}
+.ctx hr{border:0;border-top:1px solid var(--hair);margin:4px 2px}
+.spec{display:grid;gap:24px;grid-template-columns:1fr}
+.spec .it{display:grid;gap:8px}
+.spec .it>.cap{font:12px/16px var(--font-ui);color:var(--text2)}
+.spec .linebox{background:var(--content);border:1px solid var(--hair);border-radius:12px;padding:12px 12px 40px 12px;width:600px;position:relative}
+.spec .linebox .tr{padding:0}
+:root{--pop-shadow:0 8px 24px rgba(22,24,27,.14)}
+[data-theme=dark]{--pop-shadow:none}
+@media (prefers-color-scheme:dark){:root:not([data-theme]){--pop-shadow:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media (forced-colors:active){.chip,.vchip,.ev{border:1px solid CanvasText}.lane .seg{outline:1px solid CanvasText}}
+
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+<symbol id="i-sidebar" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2.5"/><path d="M6.25 3v10"/></symbol>
+<symbol id="i-inspector" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2.5"/><path d="M9.75 3v10"/></symbol>
+<symbol id="i-tray" viewBox="0 0 16 16"><path d="M2.5 9.5 4 3.5h8l1.5 6"/><path d="M2.5 9.5v2a1.5 1.5 0 0 0 1.5 1.5h8a1.5 1.5 0 0 0 1.5-1.5v-2h-3a2 2 0 0 1-2 1.3h-1a2 2 0 0 1-2-1.3z"/></symbol>
+<symbol id="i-checklist" viewBox="0 0 16 16"><path d="M2.2 4.3l1.1 1.1 2-2.2"/><path d="M2.2 10.3l1.1 1.1 2-2.2"/><path d="M8 4.5h5.8M8 10.5h5.8"/></symbol>
+<symbol id="i-flag" viewBox="0 0 16 16"><path d="M4 14V2.5"/><path d="M4 3h8l-1.8 2.8L12 8.5H4"/></symbol>
+<symbol id="i-flagf" viewBox="0 0 16 16"><path d="M4 14V2.5" fill="none"/><path d="M4 3h8l-1.8 2.8L12 8.5H4z" fill="currentColor"/></symbol>
+<symbol id="i-searchtext" viewBox="0 0 16 16"><path d="M2 4h6.5M2 8h2.5M2 12h4"/><circle cx="10.2" cy="9.2" r="3"/><path d="M12.4 11.4l2 2"/></symbol>
+<symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+<symbol id="i-retr" viewBox="0 0 16 16"><path d="M3 8a5 5 0 0 1 8.6-3.4"/><path d="M12.2 2.3v2.9H9.3"/><path d="M13 8a5 5 0 0 1-8.6 3.4"/><path d="M3.8 13.7v-2.9h2.9"/></symbol>
+<symbol id="i-chevd" viewBox="0 0 16 16"><path d="M4.5 6.5 8 10l3.5-3.5"/></symbol>
+<symbol id="i-chevr" viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5"/></symbol>
+<symbol id="i-voices" viewBox="0 0 16 16"><circle cx="6" cy="5.5" r="2.2"/><path d="M2 13c0-2.2 1.8-3.8 4-3.8s4 1.6 4 3.8"/><circle cx="11.5" cy="6" r="1.8"/><path d="M11.5 9.5c1.7 0 3 1.2 3 3"/></symbol>
+<symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8.5" rx="1.8"/><path d="M10.5 3.6v-.1A1.8 1.8 0 0 0 8.7 1.8H4.3A1.8 1.8 0 0 0 2.5 3.6v5.6a1.8 1.8 0 0 0 1.8 1.8h.2"/></symbol>
+<symbol id="i-trash" viewBox="0 0 16 16"><path d="M2.8 4.5h10.4M6.5 4.5V3h3v1.5"/><path d="M4.2 4.5l.6 8.3a1 1 0 0 0 1 .9h4.4a1 1 0 0 0 1-.9l.6-8.3"/><path d="M7 7v4M9 7v4"/></symbol>
+<symbol id="i-mic" viewBox="0 0 16 16"><rect x="6" y="1.8" width="4" height="7.4" rx="2"/><path d="M3.6 7.4a4.4 4.4 0 0 0 8.8 0M8 11.8v2.4"/></symbol>
+<symbol id="i-micslash" viewBox="0 0 16 16"><path d="M6 4.2V3.8a2 2 0 0 1 4 0v3.4"/><path d="M6 6.6v.6a2 2 0 0 0 3 1.7"/><path d="M3.6 7.4a4.4 4.4 0 0 0 7.2 3.4M12.4 7.4c0 .5-.1.9-.3 1.3M8 11.8v2.4"/><path d="M2.5 2.5l11 11"/></symbol>
+<symbol id="i-check" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M5.4 8.2l1.8 1.8 3.4-3.7"/></symbol>
+<symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2.3 14.3 13.2H1.7z"/><path d="M8 6.6v3"/><path d="M8 11.4v.1"/></symbol>
+<symbol id="i-warnf" viewBox="0 0 16 16"><path d="M8 2 14.8 13.7H1.2z" fill="currentColor" stroke-width="1"/><path d="M8 6.4v3.1M8 11.5v.2" stroke="var(--warn-glyph,#fff)" stroke-width="1.5"/></symbol>
+<symbol id="i-speaker" viewBox="0 0 16 16"><path d="M2.5 6.3h2L8 3.2v9.6l-3.5-3.1h-2z"/><path d="M10.4 5.6a3.4 3.4 0 0 1 0 4.8M12.5 3.9a6 6 0 0 1 0 8.2"/></symbol>
+<symbol id="i-wave" viewBox="0 0 16 16"><path d="M2.5 6.5v3M5.2 4v8M8 2.2v11.6M10.8 5v6M13.5 6.5v3"/></symbol>
+<symbol id="i-mix" viewBox="0 0 16 16"><path d="M2 5.5h3.5M10.5 5.5H14M2 10.5h6M12 10.5h2"/><circle cx="8" cy="5.5" r="1.8"/><circle cx="10" cy="10.5" r="1.8"/></symbol>
+<symbol id="i-rec" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="3" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-half" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 0 0 11z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-gear" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.8M8 12.4v1.8M1.8 8h1.8M12.4 8h1.8M3.6 3.6l1.3 1.3M11.1 11.1l1.3 1.3M12.4 3.6l-1.3 1.3M4.9 11.1l-1.3 1.3"/></symbol>
+<symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.4 10.4 14 14"/></symbol>
+<symbol id="i-close" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol>
+<symbol id="i-pinslash" viewBox="0 0 16 16"><path d="M5.5 2.5h5M6.5 2.5V6L4.5 9h7L9.5 6V2.5M8 9v4.5"/><path d="M2.5 2.5l11 11"/></symbol>
+<symbol id="i-tick" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></symbol>
+<symbol id="i-person" viewBox="0 0 16 16"><circle cx="8" cy="5.5" r="2.4"/><path d="M3 13.5c0-2.4 2.2-4 5-4s5 1.6 5 4"/></symbol>
+</svg>
+
+<div class="page">
+<div class="pbar" id="pbar"></div>
+
+<section class="sect" id="s-lib">
+<h2 class="pt">Relevé · fenêtre Bibliothèque</h2>
+<p class="ps">Maquette de référence, pas une preuve de rendu : le verre (barre d’outils, barre latérale) est approximé et non vérifié, VoiceOver non testé, rien n’a été regardé dans l’app réelle. Les données sont inventées. Dans la maquette, deux réunions de la liste s’ouvrent, plus la transcription échouée du jour quand la bannière d’erreur est activée.</p>
+<div class="stage"><div class="win" id="win" role="application" aria-label="Clew, Bibliothèque"></div></div>
+<p class="ps" style="margin-top:12px" id="meas"></p>
+</section>
+
+<section class="sect" id="s-pop">
+<h2 class="pt">Barre des menus et popover · enregistrement en cours</h2>
+<p class="ps">Les quatre états du glyphe (repos, enregistrement, micro coupé vérifié, coupure non confirmée) sont écrits en toutes lettres : jamais la couleur seule. Le rouge n’apparaît que pendant l’enregistrement, sous forme d’un point fixe.</p>
+<div class="stage"><div class="pair2 sheet" id="popmount" style="display:grid;grid-template-columns:auto auto;width:max-content"></div></div>
+</section>
+
+<section class="sect" id="s-chip">
+<h2 class="pt">La référence · une seule chaîne, trois formes</h2>
+<p class="ps">En-tête (puce), ligne de transcription (infobulle), réunions récentes du popover (texte au repos, puce au survol) ; le menu contextuel est un simple élément texte. Même forme partout : monospace, rayon 8, filet, 28 pt de haut, coche et « Copié » en place pendant 1,5 s.</p>
+<div class="stage"><div class="pair2 sheet" id="chipmount" style="display:grid;grid-template-columns:auto auto;width:max-content"></div></div>
+</section>
+
+<div class="notes">
+<h2>Direction</h2>
+<ul>
+<li><b>Produit</b> : Clew enregistre les appels de travail sur le Mac, les transcrit en local, étiquette les voix, et sert à les relire et à en copier l’identifiant pour un agent.</li>
+<li><b>Caractère</b> : exact, patient, sec. Un relevé, pas un tableau de bord. Silencieux tant que rien ne demande l’attention.</li>
+<li><b>Monde</b> : le procès-verbal d’un sténographe, l’horodatage en marge, la cote d’archive citée « id [mm:ss] ». Neutres graphite froid ; le monde se voit dans la mono, l’encre violette et la frise.</li>
+<li><b>Moments</b> : (1) sous l’enveloppe en encre neutre, une piste par voix tracée d’après les segments de la transcription : le seul objet multi-teinte de l’écran ; (2) l’enregistrement en cours, seul endroit où le rouge apparaît.</li>
+<li><b>Signature</b> : la référence « id [mm:ss] », la même chaîne en en-tête (puce), sur la ligne (infobulle) et dans le popover (texte discret, puce au survol). Le menu contextuel reste un élément texte du système.</li>
+</ul>
+
+<h2>Écarts assumés par rapport à la consigne</h2>
+<ul>
+<li><b>Lignes de liste à 40 pt, deux lignes d’extrait.</b> La consigne de la variante demande une ligne ; à 328 pt de colonne, une ligne laisse environ 22 caractères d’extrait. Les 40 pt sont conservés, le mot-à-mot passe sur deux lignes, la durée et le nombre de voix sont empilés à droite. À confirmer.</li>
+<li><b>Frise épinglée seulement si la fenêtre fait au moins 900 pt de haut.</b> Elle mesure 153 pt (17 % de 900) : au-dessus de 900 pt elle reste en haut de la colonne de lecture pour que le repère ait quelque chose à suivre après un saut ; en dessous (1280 × 800) elle défile avec le contenu. Réalisable avec une section épinglée dans un LazyVStack, activée par la hauteur de la fenêtre (GeometryReader). Une frise repliable n’est pas dessinée : un contrôle de plus pour un gain que la règle des 900 pt donne déjà.</li>
+<li><b>Bouton d’enregistrement au repos neutre.</b> La consigne générale le veut rouge (record.circle.fill), la direction réserve le rouge à l’enregistrement en cours. J’ai suivi la direction : encre neutre au repos, point rouge pendant l’enregistrement.</li>
+<li><b>Colonne de texte.</b> Plafond 560 pt ; la marge droite de 36 pt est la même que celle de l’en-tête, de la bannière et de l’infobulle, ce qui donne 472 pt à 1440 et 312 pt à 1280 avec l’inspecteur ouvert. La mesure sous la fenêtre fait foi. Le retour à la ligne évite les mots seuls (text-wrap: pretty) ; SwiftUI n’a pas d’équivalent garanti, donc un mot seul peut rester dans l’app.</li>
+<li><b>Menu contextuel de ligne.</b> « Copier la référence » est conservé ; l’action est aussi exposée comme action d’accessibilité nommée sur la ligne (un seul arrêt de focus par ligne, Entrée copie). Cible SwiftUI : accessibilityAction(named: "Copier la référence"). La maquette pose aria-description et aria-keyshortcuts ; rien n’a été écouté.</li>
+<li><b>Ligne de transcription.</b> Le survol révèle la teinte accent, l’icône doc.on.doc et le repère sur la frise ; la référence complète « id [mm:ss] » est l’infobulle (.help). Une puce de 28 pt posée sur chaque ligne masquerait la ligne précédente. Dans le popover, l’identifiant est du texte discret au repos et prend la forme de la puce au survol de la ligne, pour ne pas empiler cinq cadres.</li>
+</ul>
+
+<h2>Voix : palette d’identité</h2>
+<table><thead><tr><th>Voix</th><th>Clair</th><th>Sombre</th><th>Rôle</th></tr></thead><tbody>
+<tr><td>Moi</td><td class="m">#3A3F46</td><td class="m">#C9CDD3</td><td>Encre neutre, aucune teinte</td></tr>
+<tr><td>Voix 1 · teal</td><td class="m">#009494</td><td class="m">#2CB3B3</td><td>Première voix distincte de la réunion</td></tr>
+<tr><td>Voix 2 · ocre</td><td class="m">#9C7C22</td><td class="m">#BB9A46</td><td>Deuxième</td></tr>
+<tr><td>Voix 3 · rose</td><td class="m">#B16389</td><td class="m">#D281A8</td><td>Troisième</td></tr>
+<tr><td>Voix 4 · bleu ardoise</td><td class="m">#3788BB</td><td class="m">#58A7DC</td><td>Quatrième</td></tr>
+</tbody></table>
+<p class="dim">Validateur dataviz (validate_palette.js), ordre teal, ocre, rose, bleu : bande de luminosité, chroma, écart sous protanopie et deutéranopie 8,6 (cible 8), vision normale 16,6 (plancher 15), contraste au moins 3 : 1, en clair sur #FFFFFF et en sombre sur #131518. Sous tritanopie l’écart est 5,1, d’où le codage secondaire : initiale et nom partout, position de la piste. Aucune teinte ne reprend le vert, l’orange ou le rouge réservés, ni la teinte de l’accent. Une cinquième voix distincte se replie en « Autres voix » en encre neutre claire : aucune teinte n’est générée au-delà de quatre.</p>
+
+<h2>Contrastes mesurés</h2>
+<p class="dim">Calcul WCAG 2.x par un script qui lit les jetons de cette page (clair et sombre) ; les fonds composites (sélection, survol, bandeaux, teintes d’avatar) sont recalculés par mélange. Seuils : 4,5 : 1 pour le texte, 3 : 1 pour les graphiques porteurs de sens. Les filets (8 à 10 %) sont décoratifs et exclus.</p>
+<table><thead><tr><th>Paire</th><th>Clair</th><th>Sombre</th></tr></thead><tbody><tr><th colspan="3" style="padding-top:12px">Texte (4,5 : 1 minimum)</th></tr><tr><td>Texte principal sur contenu</td><td class="n ok">17,79 : 1</td><td class="n ok">14,90 : 1</td></tr><tr><td>Texte secondaire sur contenu (horodatages, méta, 11 pt et plus)</td><td class="n ok">6,75 : 1</td><td class="n ok">7,01 : 1</td></tr><tr><td>Texte secondaire sur liste (méta de ligne)</td><td class="n ok">6,29 : 1</td><td class="n ok">6,63 : 1</td></tr><tr><td>Texte secondaire sur ligne sélectionnée (méta sélectionnée)</td><td class="n ok">5,29 : 1</td><td class="n ok">4,97 : 1</td></tr><tr><td>Texte principal sur ligne sélectionnée</td><td class="n ok">13,93 : 1</td><td class="n ok">10,56 : 1</td></tr><tr><td>Texte secondaire sur sélection de la barre latérale</td><td class="n ok">4,99 : 1</td><td class="n ok">4,75 : 1</td></tr><tr><td>Texte secondaire sur inspecteur</td><td class="n ok">6,29 : 1</td><td class="n ok">6,63 : 1</td></tr><tr><td>Texte secondaire sur pli d’interventions courtes</td><td class="n ok">6,09 : 1</td><td class="n ok">6,11 : 1</td></tr><tr><td>Texte principal sur ligne survolée</td><td class="n ok">15,79 : 1</td><td class="n ok">12,69 : 1</td></tr><tr><td>Accent en texte sur contenu (horodatage actif, puce survolée)</td><td class="n ok">6,23 : 1</td><td class="n ok">7,59 : 1</td></tr><tr><td>Accent en texte sur ligne survolée</td><td class="n ok">5,53 : 1</td><td class="n ok">6,47 : 1</td></tr><tr><td>Accent en texte sur ligne ancrée (saut, lavis 11 % clair, 15 % sombre ; effacé tant qu’une autre ligne est survolée)</td><td class="n ok">5,30 : 1</td><td class="n ok">5,91 : 1</td></tr><tr><td>Texte principal sur bandeau neutre (points ancrés)</td><td class="n ok">16,09 : 1</td><td class="n ok">13,04 : 1</td></tr><tr><td>Identifiant au repos (texte secondaire) sur popover</td><td class="n ok">6,47 : 1</td><td class="n ok">5,83 : 1</td></tr><tr><td>Identifiant au repos sur ligne survolée du popover</td><td class="n ok">5,86 : 1</td><td class="n ok">4,97 : 1</td></tr><tr><td>Identifiant au survol sur puce survolée</td><td class="n ok">13,99 : 1</td><td class="n ok">8,96 : 1</td></tr><tr><td>Libellé « Copié » sur puce copiée</td><td class="n ok">15,13 : 1</td><td class="n ok">11,71 : 1</td></tr><tr><td>Texte du repère sur fond accent</td><td class="n ok">6,23 : 1</td><td class="n ok">7,59 : 1</td></tr><tr><td>Texte principal sur bandeau orange 14 %, fenêtre</td><td class="n ok">15,87 : 1</td><td class="n ok">11,17 : 1</td></tr><tr><td>Texte principal sur bandeau orange 14 %, popover (coupure non confirmée)</td><td class="n ok">15,32 : 1</td><td class="n ok">9,17 : 1</td></tr><tr><td>Texte du bouton Arrêter / Enregistrer</td><td class="n ok">17,79 : 1</td><td class="n ok">14,90 : 1</td></tr><tr><th colspan="3" style="padding-top:12px">Avatars (initiale 11 pt, 4,5 : 1)</th></tr><tr><td>Initiale Solène (teal) sur teinte, contenu</td><td class="n ok">7,02 : 1</td><td class="n ok">8,47 : 1</td></tr><tr><td>Initiale Solène (teal) sur teinte, inspecteur</td><td class="n ok">6,58 : 1</td><td class="n ok">7,98 : 1</td></tr><tr><td>Initiale Aurèle (ocre) sur teinte, contenu</td><td class="n ok">7,66 : 1</td><td class="n ok">8,34 : 1</td></tr><tr><td>Initiale Aurèle (ocre) sur teinte, inspecteur</td><td class="n ok">7,18 : 1</td><td class="n ok">7,77 : 1</td></tr><tr><td>Initiale Tiphaine (rose) sur teinte, contenu</td><td class="n ok">7,97 : 1</td><td class="n ok">8,13 : 1</td></tr><tr><td>Initiale Tiphaine (rose) sur teinte, inspecteur</td><td class="n ok">7,46 : 1</td><td class="n ok">7,66 : 1</td></tr><tr><td>Initiale 4e voix (bleu ardoise) sur teinte, contenu</td><td class="n ok">7,54 : 1</td><td class="n ok">8,34 : 1</td></tr><tr><td>Initiale 4e voix (bleu ardoise) sur teinte, inspecteur</td><td class="n ok">7,06 : 1</td><td class="n ok">7,75 : 1</td></tr><tr><td>Initiale « M » de Moi (encre neutre) sur teinte 12 %</td><td class="n ok">14,50 : 1</td><td class="n ok">11,56 : 1</td></tr><tr><th colspan="3" style="padding-top:12px">Graphiques (3 : 1 minimum)</th></tr><tr><td>Enveloppe sur contenu</td><td class="n ok">3,77 : 1</td><td class="n ok">3,98 : 1</td></tr><tr><td>Piste Moi (encre neutre) sur contenu</td><td class="n ok">10,61 : 1</td><td class="n ok">11,46 : 1</td></tr><tr><td>Piste teal sur contenu</td><td class="n ok">3,71 : 1</td><td class="n ok">7,15 : 1</td></tr><tr><td>Piste ocre sur contenu</td><td class="n ok">3,95 : 1</td><td class="n ok">6,81 : 1</td></tr><tr><td>Piste rose sur contenu</td><td class="n ok">4,19 : 1</td><td class="n ok">6,49 : 1</td></tr><tr><td>Piste bleu ardoise sur contenu</td><td class="n ok">3,89 : 1</td><td class="n ok">6,95 : 1</td></tr><tr><td>Coche verte « Copié » sur puce copiée</td><td class="n ok">4,30 : 1</td><td class="n ok">6,87 : 1</td></tr><tr><td>Icône du bandeau neutre (texte secondaire)</td><td class="n ok">6,11 : 1</td><td class="n ok">6,14 : 1</td></tr><tr><td>Barre de progression de la ligne en cours, remplissage sur piste</td><td class="n ok">4,52 : 1</td><td class="n ok">3,75 : 1</td></tr><tr><td>Marqueur et anneau de focus (accent) sur contenu</td><td class="n ok">6,23 : 1</td><td class="n ok">7,59 : 1</td></tr><tr><td>Icône orange (attention) sur contenu</td><td class="n ok">5,20 : 1</td><td class="n ok">8,90 : 1</td></tr><tr><td>Icône orange sur ligne sélectionnée</td><td class="n ok">4,07 : 1</td><td class="n ok">6,31 : 1</td></tr><tr><td>Icône verte (présent) sur inspecteur</td><td class="n ok">4,71 : 1</td><td class="n ok">8,26 : 1</td></tr><tr><td>Point rouge (enregistrement) sur bouton</td><td class="n ok">5,58 : 1</td><td class="n ok">4,39 : 1</td></tr><tr><td>Point rouge sur contenu (barre des menus)</td><td class="n ok">5,38 : 1</td><td class="n ok">5,37 : 1</td></tr><tr><td>Point rouge sur popover</td><td class="n ok">5,16 : 1</td><td class="n ok">4,47 : 1</td></tr></tbody></table>
+
+<h2>Mouvement</h2>
+<p>Aucun, par construction : la maquette n’anime rien, donc Reduce Motion est satisfait. Spécification pour l’app :</p>
+<table><thead><tr><th>Élément</th><th>Durée et courbe</th><th>Reduce Motion</th></tr></thead><tbody>
+<tr><td>Bouton Enregistrer / Arrêter</td><td>0 ms. L’étiquette, le point rouge fixe et le temps écoulé changent d’un coup ; le temps se met à jour chaque seconde, sans pulsation.</td><td>Identique.</td></tr>
+<tr><td>Confirmation de copie (puce, ligne)</td><td>0 ms. « Copié » et une coche remplacent le contenu et le glyphe de copie en place pendant 1,5 s, largeur constante, puis reviennent. Annonce VoiceOver « Identifiant copié » ou « Référence copiée ».</td><td>Identique. Une version adoucie (fondu 120 ms, ease-out) reste possible mais n’est pas dans cette variante.</td></tr>
+<tr><td>Sélection de ligne</td><td>0 ms, comportement du système.</td><td>Identique.</td></tr>
+<tr><td>Saut vers une preuve</td><td>0 ms. Pas de withAnimation sur scrollTo ; la ligne reste surlignée en accent à 14 % jusqu’à la prochaine interaction, sans fondu.</td><td>Identique.</td></tr>
+<tr><td>Repère de la frise</td><td>0 ms, il saute à l’horodatage de la ligne survolée, copiée ou ciblée.</td><td>Identique.</td></tr>
+<tr><td>Chevron du pli</td><td>0 ms. Rotation de 90° en un seul état ; valeur d’accessibilité réduit / développé.</td><td>Identique.</td></tr>
+<tr><td>Inspecteur (⌥⌘0)</td><td>Comportement du système pour le panneau ; rien de plus.</td><td>Géré par le système.</td></tr>
+</tbody></table>
+
+<h2>Commandes de la barre des menus (proposées)</h2>
+<ul><li>Édition : Copier la transcription, Copier l’identifiant.</li><li>Présentation : Afficher ou masquer l’inspecteur (⌥⌘0).</li><li>Enregistrement : Enregistrer / Arrêter. Les raccourcis sont à vérifier contre ceux du système et de Zoom avant d’être figés.</li></ul>
+
+<h2>Questions ouvertes</h2>
+<ul>
+<li><b>Recherche</b> : le champ dit « Rechercher » sans promettre le texte intégral ; aujourd’hui le filtre ne couvre que l’extrait et la date. Le texte intégral est-il prévu ?</li>
+<li><b>Résumé absent</b> : le texte est celui de l’app (« Pas encore de résumé — cette réunion n’est pas indexée par la recherche »), sans le jargon « ask ». Aucun bouton « Résumer » n’est inventé.</li>
+<li><b>Teinte d’une voix</b> : ici la teinte suit l’ordre d’apparition dans la réunion. Une voix enrôlée devrait-elle garder la même teinte d’une réunion à l’autre ? Cela suppose une teinte stockée par personne.</li>
+<li><b>Coupure du micro non confirmée</b> : la source de l’app dit « Recording only — the call may still hear you ». La maquette écrit « Coupure non confirmée. Les autres participants peuvent encore vous entendre. » : le sens exact de « Recording only » est à confirmer avant de figer le texte.</li><li><b>Statuts « non vérifiée » et « non indexée »</b> : l’app les affiche en pastilles de texte dans la liste. Cette variante les remplace par des icônes à infobulle et un compteur dans la barre latérale (« Non indexées »), et « non indexée » est dit dans l’inspecteur. « non vérifiée » n’a pas d’emplacement dessiné ; à décider avec le produit si la pastille doit revenir.</li><li><b>Échec de transcription</b> : la maquette montre la réunion du jour en échec (audio conservé, aucune voix, aucune frise par voix) et un bandeau avec la consigne ; dans l’app l’échec est aujourd’hui un bouton « Error » dans la barre d’outils, à rapprocher de ce bandeau.</li>
+<li><b>Symboles de la barre latérale</b> : tray.full, checklist, flag, text.magnifyingglass sont des propositions à valider dans l’app SF Symbols ; les glyphes de la maquette sont des tracés approchés.</li>
+<li><b>Accent</b> : si l’accent système n’est pas Multicolore, l’accent système l’emporte (HIG) ; le violet n’est alors plus celui-ci.</li>
+<li><b>Sélection de liste</b> : le système peut dessiner un aplat d’accent plein avec texte blanc ; la méta devrait alors rester à 4,5 : 1 (blanc sur #5B49D6 : 6,2 : 1).</li>
+</ul>
+
+<h2>Corrections du tour 2</h2>
+<table><thead><tr><th>Constat</th><th>Décision</th></tr></thead><tbody>
+<tr><td>Moteur tronqué, titre coupé en plein mot, pli coupé à « Mm-… » à 1280</td><td>Corrigé. Le moteur est une ligne entière ; la puce passe sous le moteur quand elle ne tient pas à côté, avec l’identifiant complet. Les titres sont des débuts de phrase qui finissent sur un mot entier. L’aperçu du pli ne garde que des citations entières.</td></tr>
+<tr><td>Puce d’identifiant : « … » puis un blanc</td><td>Corrigé. Un seul texte, l’ellipse est collée à la queue (mesure au pixel avec la police chargée). Dans SwiftUI : Text(id).lineLimit(1).truncationMode(.middle).</td></tr>
+<tr><td>« 17 interventions » contre 5 lignes + « 36 autres »</td><td>Corrigé. Le nombre vient des segments : 17 = 5 lignes + 12 autres, dans le pli, l’aperçu et le libellé VoiceOver.</td></tr>
+<tr><td>Deux lavis identiques (ancre et survol)</td><td>Corrigé. Le lavis d’ancre est plus léger (11 %) et disparaît tant qu’une autre ligne est survolée ; un seul lavis à la fois.</td></tr>
+<tr><td>Puces d’horodatage des points clés à la ligne de façon inégale</td><td>Corrigé. Colonne droite fixe de 48 pt, les preuves s’empilent dans cette colonne ; « Non ancré » passe sous le texte.</td></tr>
+<tr><td>Bannière d’erreur plus large que la colonne, orpheline « Retranscrire. », transcription complète affichée malgré l’échec, deux bandeaux ambre</td><td>Corrigé. La bannière suit la colonne (marges 24 / 36). L’échec porte sur une réunion sans transcription (audio conservé). Le bandeau des points ancrés est neutre, donc un seul bandeau ambre.</td></tr>
+<tr><td>Texte de coupure non confirmée ambigu (bloquant côté HIG)</td><td>Corrigé : « Coupure non confirmée » puis « Les autres participants peuvent encore vous entendre. ». Voir la question ouverte sur le sens de la source anglaise.</td></tr>
+<tr><td>Cinq puces cadrées dans le popover, puce dans le menu contextuel</td><td>Corrigé. Identifiant discret au repos, puce au survol ; menu contextuel en éléments texte.</td></tr>
+<tr><td>Frise : 20 % de la fenêtre, repère qui masque les graduations</td><td>Corrigé. Épinglée seulement à partir de 900 pt ; le repère a sa propre ligne au-dessus de l’enveloppe, aucune graduation n’est masquée. Frise repliable : refusée, voir les écarts.</td></tr>
+<tr><td>Drapeau lu comme « important »</td><td>Corrigé. Un seul glyphe pin.slash (barre latérale, liste, inspecteur, bandeau). Dans la liste il reste orange, car il signale un défaut à regarder.</td></tr>
+<tr><td>Deux « — » empilés sur la ligne en cours</td><td>Corrigé. Une barre de progression (étape 2 sur 3), avec rôle progressbar.</td></tr>
+<tr><td>Méta tout en mono</td><td>Corrigé. Les chiffres en SF Mono, les mots en SF Pro.</td></tr>
+<tr><td>« Copié » garde le glyphe de copie</td><td>Corrigé. Une coche remplace le glyphe.</td></tr>
+<tr><td>Texte vide citant « ask »</td><td>Corrigé avec le texte de l’app.</td></tr>
+<tr><td>Bouton Enregistrer au repos sans nom</td><td>Déjà présent dans la maquette (aria-label et infobulle « Enregistrer »), non visible sur les images. Rien changé.</td></tr>
+<tr><td>« non vérifiée » affiché nulle part</td><td>Non corrigé, voir les questions ouvertes.</td></tr>
+<tr><td>Pas de chemin clavier ou VoiceOver pour le survol</td><td>Spécifié et posé en attributs ARIA (action nommée, valeur de la frise, « Part de parole : » suivie d’un pourcentage par voix calculé depuis les segments). Non écouté.</td></tr>
+</tbody></table>
+
+<h2>Non vérifié</h2>
+<ul>
+<li>Le verre liquide : la maquette HTML ne peut pas le prouver ; barre d’outils et barre latérale sont approximées par un fond translucide.</li>
+<li>VoiceOver : les attributs ARIA sont posés, rien n’a été écouté.</li>
+<li>Police : SF Pro via la pile système ; SF Mono chargée depuis Terminal.app si présente, sinon Menlo.</li>
+<li>Rien n’a été regardé dans l’app réelle. Les feux de circulation sont ceux de macOS, hors règle du rouge réservé.</li>
+<li>L’enveloppe et les segments de la maquette sont inventés ; dans l’app, les pistes ne dérivent que des segments de la transcription et l’enveloppe d’un seul tableau de tranches.</li>
+</ul>
+
+</div>
+</div>
+
+<script>
+(()=>{
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const ic=(n,c='')=>`<svg class="ic ${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const mmss=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0');
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+
+/* ---------- invented data (no real meeting content) ---------- */
+const V={me:{n:'Moi',i:'M'},sol:{n:'Solène',i:'S'},aur:{n:'Aurèle',i:'A'},tip:{n:'Tiphaine',i:'T'}};
+const MEET={
+ a:{id:'2026-11-25_1012_on-reprend-le-planning-du-lot',
+  title:'On reprend le planning du lot trois. Avant de parler dates, je voudrais qu’on vérifie…',
+  facts:'mer. 25 nov. · 10:12 · 14 min · 4 voix', dur:840, voices:['me','sol','aur','tip'], backchannel:17,
+  lines:[
+   ['me',3,21,'On reprend le planning du lot trois. Avant de parler dates, je voudrais qu’on vérifie les dépendances avec la plateforme.'],
+   ['me',24,31,'Solène, tu as eu un retour sur les accès au bucket de recette ?'],
+   ['sol',34,62,'Oui, partiel. La sécurité a validé le principe, mais les droits en écriture ne sont pas ouverts, donc je ne peux pas lancer le chargement complet.'],
+   ['sol',65,74,'Ils parlent de jeudi, mais ce n’est écrit nulle part.'],
+   ['aur',79,106,'So if the access slips, we lose the whole testing week, right? I’d rather flag it now than on Wednesday evening.'],
+   ['me',110,132,'D’accord. Je note : on ne décide pas de la bascule tant que les accès ne sont pas confirmés par écrit.'],
+   ['tip',140,171,'Côté budget de recette, on tient trois semaines, pas plus. Après, il faut revalider avec la direction.'],
+   ['sol',175,188,'Je prépare le plan de repli et je l’envoie avant ce soir.'],
+   ['aur',192,212,'Sorry, one more thing on the test environment: is it shared with the other team this week?'],
+   ['aur',215,244,'Et pour la recette, j’ai besoin d’un jeu de données anonymisé, pas de la production. On avait dit vendredi.'],
+   ['me',247,263,'Ça marche pour moi. Solène, tu peux relancer l’équipe données dès ce matin ?'],
+   ['sol',267,289,'Oui. Par contre, l’anonymisation prend une journée, donc il faut faire la demande aujourd’hui.'],
+   ['tip',293,326,'Pour les trois semaines, je compte deux semaines de recette et une de stabilisation, sans aucune marge.'],
+   ['tip',330,361,'On a un risque sur le comité : si le lot trois n’est pas calé, je ne peux pas présenter de date ferme.'],
+   ['me',364,381,'Je présente une fourchette et je dis clairement ce qui la conditionne.'],
+   ['sol',386,412,'Je peux avancer le chargement partiel dès lundi si on a seulement les droits sur le dossier de recette.'],
+   ['aur',415,444,'Just to be clear on scope: the migration of the archive tables is out of lot three, correct?'],
+   ['me',447,459,'Correct, c’est le lot quatre.'],
+   ['aur',462,490,'That works for the testing side. I just need the dataset in the same format as last time.'],
+   ['me',493,517,'Noté. Solène, tu confirmes le format avec l’équipe données ?'],
+   ['sol',520,552,'Si les accès arrivent lundi, on garde la recette sur trois semaines. Si c’est plus tard, on coupe la partie reporting.'],
+   ['me',556,573,'OK. Point d’étape lundi à neuf heures, et on décide à ce moment-là.'],
+   ['sol',578,610,'Je leur écris aujourd’hui. En attendant, je prépare le script de chargement pour qu’il soit prêt.'],
+   ['tip',640,690,'Dernier point : si on bascule le 14, il faut prévenir le support deux jours avant, sinon ils ne seront pas staffés.'],
+   ['me',694,720,'OK, je m’en occupe. Je prévois un message au support dès que la date est confirmée.'],
+   ['tip',760,790,'Je vous renvoie le compte rendu du budget dans la journée, avec les trois hypothèses.'],
+   ['me',795,808,'Merci à tous. On s’arrête là.']],
+  summary:'Le lot trois dépend des droits d’écriture sur le bucket de recette. Sans confirmation écrite, la bascule n’est pas décidée.',
+  kp:[
+   ['Droits d’écriture non ouverts sur le bucket de recette',[34,65]],
+   ['Bascule suspendue jusqu’à confirmation écrite',[110]],
+   ['Budget de recette limité à trois semaines',[140]],
+   ['Jeu de données anonymisé attendu vendredi',[215]],
+   ['Comité : présenter une fourchette de dates',[330]],
+   ['Point d’étape lundi à 9 h, décision à ce moment-là',[556]],
+   ['Validation de la direction attendue la semaine prochaine',null]],
+  actions:['Solène : plan de repli, ce soir','Aurèle : jeu de données, vendredi'],
+  tracks:[['Système','sys','14:00',1],['Micro','mic','14:00',1],['Mixage','mix','14:00',1]],
+  fileNames:{sys:'system.wav',mic:'mic.wav',mix:'recording.wav'}},
+ b:{id:'2026-11-24_1705_note-pour-moi-verifier-demain',
+  title:'Note pour moi : vérifier demain la facture du prestataire, il y a un écart entre le devis…',
+  facts:'mar. 24 nov. · 17:05 · 6 min · 1 voix', dur:360, voices:['me'], backchannel:0,
+  lines:[
+   ['me',2,19,'Note pour moi : vérifier demain la facture du prestataire, il y a un écart entre le devis et ce qui est facturé.'],
+   ['me',21,44,'Ensuite relancer le support pour le ticket ouvert depuis mardi. Si pas de réponse, escalader jeudi.'],
+   ['me',72,98,'Idée pour la revue de lundi : montrer l’avant et l’après du temps de chargement, sans commentaire, juste les chiffres.'],
+   ['me',160,172,'Penser à prendre le chargeur et le badge pour le déplacement.'],
+   ['me',235,262,'And one thing in English, because I’ll say it that way in the meeting: we need a rollback plan before we ship anything.'],
+   ['me',310,316,'Fin de la note.']],
+  summary:null, kp:null, actions:null,
+  tracks:[['Système','sys',null,0],['Micro','mic','06:00',1],['Mixage','mix','06:00',1]],
+  fileNames:{sys:'system.wav',mic:'mic.wav',mix:'recording.wav'}},
+ c:{id:'2026-11-26_0942_sans-titre',
+  title:'Enregistrement du 26 nov. à 09:42',
+  facts:'jeu. 26 nov. · 09:42 · 21 min · voix —', dur:1264, voices:[], backchannel:0, noSeg:true, failed:true,
+  lines:[], summary:null, kp:null, actions:null,
+  tracks:[['Système','sys','21:04',1],['Micro','mic','21:04',1],['Mixage','mix','21:04',1]],
+  fileNames:{sys:'system.wav',mic:'mic.wav',mix:'recording.wav'}}
+};
+const LIST=[
+ ['Aujourd’hui'],
+ ['09:42','Transcription en cours · étape 2 sur 3',null,null,'proc'],
+ ['08:15','Stand-up données, on commence par l’incident de cette nuit sur le job d’ingestion','9 min',3,''],
+ ['Hier'],
+ ['16:30','Let’s walk through the vendor shortlist before we send the questionnaire to legal','38 min',2,'act'],
+ ['14:05','Ça marche, je te laisse la main sur la partie budget, je reviens vers toi demain matin','27 min',2,''],
+ ['10:12','On reprend le planning du lot trois. Avant de parler dates, je voudrais qu’on vérifie les dépendances','14 min',4,'flag','a'],
+ ['09:00','Bonjour à tous, on attend encore deux personnes mais on peut commencer par le point sécurité','23 min',5,''],
+ ['mar. 24 nov.'],
+ ['17:05','Note pour moi : vérifier demain la facture du prestataire, il y a un écart avec le devis','6 min',1,'','b'],
+ ['14:40','So the main risk is the data migration window, not the code itself, and that is a business call','52 min',3,'act'],
+ ['11:03','Alors, premier point, les retours de la recette utilisateur sur l’écran de synthèse','1 h 12',4,''],
+ ['10:30','Tu m’entends ? Je crois que ton micro est coupé, essaie de le rallumer','4 min',2,''],
+ ['09:20','Pour le comité de jeudi, il nous faut trois chiffres solides et une date défendable','1 h 03',5,'flag'],
+ ['lun. 23 nov.'],
+ ['16:10','Okay, so, before we start, can everyone see the shared dashboard on the second tab?','19 min',3,''],
+ ['14:00','On avait dit qu’on regarderait les coûts d’hébergement avant la fin du mois, non ?','33 min',2,'act'],
+ ['11:45','Rapide point sur les accès, rien de bloquant mais il faut valider avec l’équipe sécurité','12 min',2,''],
+ ['09:30','Retour sur le test de charge de vendredi, les résultats sont meilleurs que prévu','47 min',4,''],
+ ['ven. 20 nov.'],
+ ['15:15','Bonne nouvelle, le fournisseur a accepté de décaler la livraison sans pénalité','16 min',2,''],
+ ['10:05','I think we should write this down somewhere that everybody can find it later','29 min',3,'']
+];
+const RECENTS=[
+ ['08:15','9 min','Stand-up données, on commence par l’incident de cette nuit','2026-11-26_0815_stand-up-donnees-on-commence'],
+ ['16:30','38 min','Let’s walk through the vendor shortlist before we send…','2026-11-25_1630_lets-walk-through-the-vendor'],
+ ['10:12','14 min','On reprend le planning du lot trois. Avant de parler dates…','2026-11-25_1012_on-reprend-le-planning-du-lot'],
+ ['17:05','6 min','Note pour moi : vérifier demain la facture du prestataire','2026-11-24_1705_note-pour-moi-verifier-demain'],
+ ['14:40','52 min','So the main risk is the data migration window, not the code','2026-11-24_1440_so-the-main-risk-is-the-data']
+];
+const ELAPSED='24:12';
+
+/* ---------- state ---------- */
+const S={theme:'auto',insp:true,meet:'a',rec:true,ww:1440,err:false,errBanner:true,prevMeet:'a',empty:false,active:null,anchor:null,copiedLine:null,copiedChip:null,fold:false,hovTip:false,tick:null};
+const q=new URLSearchParams(location.hash.slice(1));
+const FRAME=q.get('f');
+if(FRAME){document.body.classList.add('frame');document.documentElement.classList.add('fr')}
+if(q.get('t'))S.theme=q.get('t');
+if(q.get('i')!==null)S.insp=q.get('i')==='1';
+if(q.get('m'))S.meet=q.get('m');
+if(q.get('rec')!==null)S.rec=q.get('rec')==='1';
+if(q.get('w'))S.ww=+q.get('w');
+if(q.get('err')==='1'){S.err=true;S.meet='c'}
+if(q.get('empty')==='1')S.empty=true;
+if(q.get('fold')==='1')S.fold=true;
+
+/* ---------- segments (lanes derive from transcript segments only) ---------- */
+function segmentsOf(m){
+ const out=m.lines.map((l,i)=>({s:l[0],a:l[1],b:l[2],line:i}));
+ if(m.backchannel){
+  let seed=7;const rnd=()=>{seed=(seed*1103515245+12345)&0x7fffffff;return seed/0x7fffffff};
+  const others=m.voices.filter(v=>v!=='me');let made=0,guard=0;
+  while(made<m.backchannel&&guard++<4000){
+   const t=20+rnd()*(m.dur-40),sp=others[Math.floor(rnd()*others.length)];
+   if(out.some(o=>o.s===sp&&t>o.a-1&&t<o.b+2))continue;
+   out.push({s:sp,a:t,b:t+1+rnd()*0.8,line:-1});made++;
+  }
+ }
+ return out;
+}
+const BACK_WORDS=['Ouais.','OK.','Mm-hm.','D’accord.','Right.','Voilà.','Oui.','Yeah.'];
+function backchannelsOf(m){
+ return segmentsOf(m).filter(s=>s.line<0).sort((x,y)=>x.a-y.a).map((s,i)=>({...s,w:BACK_WORDS[i%BACK_WORDS.length]}));
+}
+function shareOf(m){
+ const tot={};let all=0;
+ segmentsOf(m).forEach(s=>{const d=s.b-s.a;tot[s.s]=(tot[s.s]||0)+d;all+=d});
+ return k=>all?Math.round(100*(tot[k]||0)/all):0;
+}
+function chipHTML(id,o={}){
+ const copied=o.copied;
+ return `<button class="chip${o.block?' block':''}${o.quiet?' quiet':''}${copied?' copied':''}" data-chip="${id}" title="${esc(id)}" aria-label="${copied?'Identifiant copié':'Copier l’identifiant '+id}"><span class="c-stub">id</span><span class="c-body"><span class="c-t" data-full="${id}">${id}</span><span class="c-ok">Copié</span></span><span class="c-ic">${ic('copy','cpi')}${ic('tick','t')}</span></button>`;
+}
+let _cv;
+function textWidth(el,str){
+ _cv=_cv||document.createElement('canvas').getContext('2d');
+ const cs=getComputedStyle(el);_cv.font=`${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+ return _cv.measureText(str).width;
+}
+function middle(full,n){const h=Math.ceil(n/2),t=n-h;return full.slice(0,h)+'…'+full.slice(full.length-t)}
+function fitChips(){
+ $$('.chip .c-t').forEach(t=>{
+  const full=t.dataset.full;t.textContent=full;
+  if(t.scrollWidth<=t.clientWidth+0.5)return;
+  const avail=t.clientWidth;let lo=6,hi=full.length-1,best=lo;
+  while(lo<=hi){const mid=(lo+hi)>>1;if(textWidth(t,middle(full,mid))<=avail-1){best=mid;lo=mid+1}else hi=mid-1}
+  t.textContent=middle(full,best);
+ });
+}
+const avHTML=k=>`<span class="av" aria-hidden="true">${V[k].i}</span>`;
+
+/* ---------- window ---------- */
+function sidebar(){
+ const item=(i,l,cnt,sel,help)=>`<div class="sb-i${sel?' sel':''}">${ic(i)}<span>${l}</span>${cnt===undefined?'':`<span class="cnt"${help?` title="${help}"`:''}>${cnt}</span>`}</div>`;
+ return `<aside class="sb" aria-label="Bibliothèque">
+  <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+  <button class="sb-tog" title="Afficher ou masquer la barre latérale" aria-label="Afficher ou masquer la barre latérale">${ic('sidebar')}</button>
+  <div class="sb-sec"><h4>Bibliothèque</h4>
+   ${item('tray','Toutes les réunions',48,true)}
+   ${item('checklist','Avec actions',11)}
+   ${item('pinslash','Non ancrées','—',false,'pas encore calculé')}
+   ${item('searchtext','Non indexées',31)}
+  </div>
+  <div class="sb-sec"><h4>Personnes</h4><button class="enrol" title="Enrôler une voix">${ic('plus')}<span>Enrôler…</span></button></div>
+ </aside>`;
+}
+function topbar(){
+ const m=MEET[S.meet];
+ const recBtn=S.rec
+  ?`<button class="rec" title="Arrêter l’enregistrement" aria-label="Arrêter l’enregistrement, ${ELAPSED} écoulées"><span class="dot"></span>Arrêter<span class="tm">${ELAPSED}</span></button>`
+  :`<button class="rec idle" title="Enregistrer" aria-label="Enregistrer">${ic('rec')}</button>`;
+ return `<div class="top"><div class="ttl"><b>Réunions</b><span>48 réunions · 31 h 20</span></div>
+  <div class="tools">
+   <div class="grp" role="group" aria-label="Réunion sélectionnée"><button class="tb" title="Retranscrire la réunion sélectionnée avec le modèle choisi" aria-label="Retranscrire">${ic('retr')}${ic('chevd','sm')}</button><button class="tb" title="Attribuer les voix sans retranscrire" aria-label="Voix">${ic('voices')}</button></div>
+   <div class="grp"><button class="tb" title="Copier la transcription complète avec les timecodes" aria-label="Copier la transcription">${ic('copy')}</button></div>
+   <div class="grp"><button class="tb" title="Mettre la réunion à la corbeille…" aria-label="Mettre à la corbeille…">${ic('trash')}</button></div>
+   <div class="grp"><button class="tb" data-act="insp" aria-pressed="${S.insp}" title="${S.insp?'Masquer':'Afficher'} l’inspecteur (⌥⌘0)" aria-label="${S.insp?'Masquer':'Afficher'} l’inspecteur">${ic('inspector')}</button></div>
+   <span class="sp"></span>
+   ${recBtn}
+   <div class="search" role="search">${ic('search')}<span>Rechercher</span></div>
+  </div></div>`;
+}
+function listCol(){
+ let h='';
+ LIST.map(r=>(r[4]==='proc'&&S.err)?['09:42','Transcription échouée','21 min',null,'fail','c']:r).forEach(r=>{
+  if(r.length===1){h+=`<div class="day">${r[0]}</div>`;return}
+  const [t,x,d,v,ind,key]=r;
+  const sel=key===S.meet && key;
+  const can=!!key;
+  const stat=ind==='proc'||ind==='fail';
+  const indHTML=ind==='proc'?`<span class="ind"></span>`
+   :ind==='fail'?`<span class="ind warn" title="La transcription a échoué">${ic('warnf')}</span>`
+   :ind==='act'?`<span class="ind" title="Actions détectées">${ic('checklist')}</span>`
+   :ind==='flag'?`<span class="ind warn" title="Points clés non ancrés">${ic('pinslash')}</span>`:`<span class="ind"></span>`;
+  const lab=ind==='proc'?`${t}, transcription en cours, étape 2 sur 3`:ind==='fail'?`${t}, transcription échouée, ${d}`:`${t}, ${x}, ${d}, ${v} voix${ind==='act'?', actions':ind==='flag'?', points non ancrés':''}`;
+  const right=ind==='proc'?`<span class="prog" role="progressbar" aria-label="Étape 2 sur 3" aria-valuemin="0" aria-valuemax="3" aria-valuenow="1.5"><i></i></span>`
+   :ind==='fail'?`<span>${d}</span><span class="v" title="pas encore calculé">—</span>`
+   :`<span>${d}</span><span class="v" title="${v} voix">${ic('person')}${v}</span>`;
+  h+=`<button class="row${sel?' sel':''}" ${can?`data-m="${key}"`:''} role="option" aria-selected="${!!sel}" aria-label="${esc(lab)}">
+   <span class="t">${t}</span><span class="x${stat?' stat':''}">${esc(x)}</span>
+   <span class="r">${right}</span>${indHTML}</button>`;
+ });
+ return `<section class="col-list" aria-label="Liste des réunions" role="listbox">${h}</section>`;
+}
+function headerHTML(m){
+ const facts=m.facts.replace(/\d+(?::\d+)?/g,'<span class="m">$&</span>');
+ return `<div class="hdr"><h1 class="h-title">${esc(m.title)}</h1><div class="h-facts">${facts}</div>
+  <div class="h-tech"><span class="h-eng">Moteur · Qwen3-ASR 1.7B MLX 8 bits</span>${chipHTML(m.id,{copied:S.copiedChip===m.id})}</div></div>`;
+}
+function turnsOf(m){
+ const turns=[];
+ m.lines.forEach((l,i)=>{const last=turns[turns.length-1];
+  if(last&&last.s===l[0])last.l.push(i);else turns.push({s:l[0],l:[i]});});
+ return turns;
+}
+function transcriptHTML(m){
+ let h='';
+ if(!m.lines.length)return `<div class="tr"><p class="empty-tr">Aucune transcription pour cette réunion.</p></div>`;
+ if(m.backchannel){
+  const bc=backchannelsOf(m),n=bc.length,shown=bc.slice(0,5);
+  const quotes=bc.slice(0,6).map(b=>`<span>« ${b.w} »</span>`).join('');
+  h+=`<button class="fold" data-act="fold" aria-expanded="${S.fold}" aria-label="${n} interventions courtes" aria-valuetext="${S.fold?'développé':'réduit'}">${ic('chevr','sm chev')}<b>${n} interventions courtes</b><span class="pv" aria-hidden="true">${quotes}</span></button>`;
+  if(S.fold)h+=`<div class="fold-body">${shown.map(b=>`<div><span class="m">${mmss(b.a)}</span><span>${V[b.s].n}</span><span>${b.w}</span></div>`).join('')}<div class="more"><span class="m" style="grid-column:1/4">+ ${n-shown.length} autres</span></div></div>`;
+ }
+ turnsOf(m).forEach(t=>{
+  h+=`<div class="turn s-${t.s}"><div class="turn-h"><div class="who">${avHTML(t.s)}<span>${V[t.s].n}</span></div></div>`;
+  t.l.forEach(i=>{const l=m.lines[i];const ref=`${m.id} [${mmss(l[1])}]`;
+   h+=`<div class="ln${S.anchor===i?' anchor':''}${S.active===i?' hover':''}${S.copiedLine===i?' copied':''}${S.active===i&&S.hovTip?' showtip':''}" data-i="${i}" data-t="${l[1]}" tabindex="0" role="group" aria-label="${V[l[0]].n}, ${mmss(l[1])}. ${esc(l[3])}" aria-description="Entrée : copier la référence ${esc(ref)}. Action nommée : Copier la référence." aria-keyshortcuts="Enter">
+    <button class="tc" tabindex="-1" aria-hidden="true">${mmss(l[1])}</button><p class="tx">${esc(l[3])}</p>
+    <button class="cp" tabindex="-1" aria-hidden="true" title="${esc(ref)}">${ic('copy','cpi')}${ic('tick','t')}<span class="ok">Copié</span></button><span class="tip">${esc(ref)}</span></div>`;});
+  h+=`</div>`;
+ });
+ return `<div class="tr">${h}</div>`;
+}
+function timelineShell(m){
+ const labs=m.voices.map(k=>`<div class="lk s-${k}" title="${V[k].n}">${avHTML(k)}</div>`).join('');
+ const lanes=m.voices.map(k=>`<div class="lane s-${k}" data-v="${k}"><div class="track"></div></div>`).join('');
+ const sh=shareOf(m);
+ const alt=m.noSeg?`Enveloppe sonore de ${Math.round(m.dur/60)} minutes. Pas de transcription : aucune piste par voix.`
+  :`Enveloppe sonore de ${Math.round(m.dur/60)} minutes. Une piste par voix, tracée d’après les segments de la transcription. Part de parole : ${m.voices.map(k=>`${V[k].n} ${sh(k)} %`).join(', ')}.`;
+ return `<div class="tl" id="tl"><div class="tl-in"><div class="tl-lab">${labs}</div>
+  <div class="tl-plot" id="plot" role="img" aria-label="${alt}"><svg class="env" id="env"></svg><div class="lanes" id="lanes">${lanes}</div><div class="axis" id="axis"></div><div class="grid" id="grid"></div><div class="marker" id="marker"><span class="flag" id="flag"></span></div></div></div></div>`;
+}
+function inspectorHTML(m){
+ const trk=m.tracks.map(([n,k,d,ok])=>{
+  const icon={sys:'speaker',mic:'mic',mix:'mix'}[k];
+  return `<div class="trk" title="${m.fileNames[k]}">${ic(icon)}<span>${n}</span>${ok?`<span class="d">${d}</span>`:`<span class="d abs">absente</span>`}${ok?ic('check','ok'):ic('warn','warn')}</div>`;}).join('');
+ const voix=m.voices.length?`<div class="vchips">${m.voices.map(k=>`<span class="vchip s-${k}">${avHTML(k)}${V[k].n}</span>`).join('')}</div>`:`<p class="none" title="pas encore calculé">—</p>`;
+ let top='';
+ if(m.summary){
+  const anch=m.kp.filter(k=>k[1]).length;
+  top+=`<div class="sec"><h3>Résumé</h3><p>${esc(m.summary)}</p></div>
+  <div class="sec"><h3>Points clés · <span class="m">${anch}/${m.kp.length}</span> ancrés</h3>${m.kp.map(k=>`<div class="kp"><span class="kt">${esc(k[0])}${k[1]?'':`<span class="na">${ic('pinslash')}Non ancré</span>`}</span>${k[1]?`<span class="evs">${k[1].map(t=>`<button class="ev" data-ev="${t}" title="Aller à ${mmss(t)}" aria-label="Aller à ${mmss(t)}">${mmss(t)}</button>`).join('')}</span>`:''}</div>`).join('')}</div>
+  <div class="sec"><h3>Actions</h3>${m.actions.map(a=>`<div class="act">${ic('checklist')}<span>${esc(a)}</span></div>`).join('')}</div>`;
+ }else{
+  top+=`<div class="sec"><h3>Résumé</h3><p class="none">Pas encore de résumé — cette réunion n’est pas indexée par la recherche.</p></div>`;
+ }
+ return `<aside class="col-insp" aria-label="Inspecteur"><div class="insp-in">${top}
+  <div class="sec"><h3>Voix</h3>${voix}</div>
+  <div class="sec"><h3>Pistes audio</h3>${trk}</div></div></aside>`;
+}
+function detailHTML(){
+ if(S.empty)return `<section class="col-detail"><div class="empty"><div class="in">${ic('wave')}<h2>Aucune réunion</h2><p>Lancer un enregistrement pendant un appel : la transcription et le résumé apparaîtront ici.</p><button class="rec" data-act="rec">${ic('rec')}Enregistrer</button></div></div></section>`;
+ const m=MEET[S.meet];
+ const kpA=m.kp?m.kp.filter(k=>k[1]).length:0;
+ const callout=(m.kp&&kpA<m.kp.length)?`<div class="callout" role="status">${ic('pinslash')}<span>${kpA} points clés sur ${m.kp.length} sont ancrés. ${m.kp.length-kpA} reste à vérifier.</span></div>`:'';
+ const err=(S.err&&S.errBanner)?`<div class="errbar" role="alert">${ic('warnf')}<span class="tx"><b style="font-weight:600">La transcription a échoué.</b> Le fichier audio est conservé. Relancez-la depuis le menu&nbsp;Retranscrire.</span><button aria-label="Fermer la bannière" data-act="err" title="Fermer">${ic('close')}</button></div>`:'';
+ return `<section class="col-detail" aria-label="Réunion sélectionnée">${err}<div class="scroll" id="scroll">${headerHTML(m)}${callout}${timelineShell(m)}${transcriptHTML(m)}</div></section>`;
+}
+function render(){
+ const w=S.ww,h=S.ww===1280?800:900;
+ const win=$('#win');
+ win.style.setProperty('--ww',w+'px');win.style.setProperty('--wh',h+'px');
+ win.classList.toggle('noinsp',!S.insp);
+ win.classList.toggle('tall',h>=900);
+ const keep=$('#scroll')?$('#scroll').scrollTop:0;
+ win.innerHTML=sidebar()+topbar()+listCol()+detailHTML()+(S.insp&&!S.empty?inspectorHTML(MEET[S.meet]):'');
+ fitChips();
+ if(!S.empty){drawTimeline();const sc=$('#scroll');sc.scrollTop=keep;sc.addEventListener('scroll',updateStuck);updateStuck();paintMarker();}
+ measure();
+}
+function updateStuck(){const tl=$('#tl'),sc=$('#scroll');if(!tl||!sc)return;tl.classList.toggle('stuck',$('#win').classList.contains('tall')&&tl.getBoundingClientRect().top<=sc.getBoundingClientRect().top+1&&sc.scrollTop>4)}
+function drawTimeline(){
+ const m=MEET[S.meet],plot=$('#plot'),W=plot.clientWidth,segs=segmentsOf(m);
+ const bars=Math.floor(W/5),svg=$('#env');svg.setAttribute('viewBox',`0 0 ${W} 24`);svg.setAttribute('width',W);
+ let d='';
+ for(let i=0;i<bars;i++){
+  const a=i/bars*m.dur,b=(i+1)/bars*m.dur;let cov=0;
+  segs.forEach(s=>{const o=Math.min(b,s.b)-Math.max(a,s.a);if(o>0)cov+=o});
+  cov=Math.min(1,cov/(b-a));
+  if(m.noSeg)cov=0.35+0.55*Math.abs(Math.sin(i*0.21)*Math.cos(i*0.07+1));
+  const n=0.45+0.55*Math.min(1,Math.abs(Math.sin(i*12.9898+m.dur)*Math.cos(i*4.1414)+0.35*Math.sin(i*1.7)));
+  const room=0.1+0.1*Math.abs(Math.sin(i*3.3));
+  const amp=Math.min(1,Math.max(room,room+0.9*Math.pow(cov,0.7)*n));
+  const hh=Math.max(2,Math.round(amp*22));
+  d+=`<rect x="${i*5}" y="${(24-hh)/2}" width="3" height="${hh}" rx="1.5"/>`;
+ }
+ svg.innerHTML=`<g fill="var(--env)">${d}</g>`;
+ $$('.lane',plot).forEach(lane=>{
+  const k=lane.dataset.v;
+  segs.filter(s=>s.s===k).forEach(s=>{
+   const x=s.a/m.dur*W,w=Math.max(2,(s.b-s.a)/m.dur*W);
+   const e=document.createElement('div');e.className='seg';e.style.left=x+'px';e.style.width=w+'px';
+   e.title=`${V[k].n} · ${mmss(s.a)}–${mmss(s.b)}`;if(s.line>=0){e.dataset.line=s.line;e.style.cursor='pointer'}
+   lane.appendChild(e);
+  });
+ });
+ const steps=[30,60,120,300,600,900,1200],step=steps.find(s=>s/m.dur*W>=64)||1200;
+ let grid='',ax='';
+ for(let t=0;t<=m.dur;t+=step){const x=t/m.dur*W;grid+=`<i style="left:${x}px"></i>`;ax+=`<span class="tk${t===0?' first':''}" style="left:${x}px">${mmss(t)}</span>`}
+ $('#grid').innerHTML=grid;$('#axis').innerHTML=ax;
+}
+function paintMarker(){
+ const m=MEET[S.meet],mk=$('#marker');if(!mk)return;
+ const i=S.active!==null?S.active:S.anchor;
+ $$('.lane .seg.on').forEach(e=>e.classList.remove('on'));
+ if(i===null||!m.lines[i]){mk.classList.remove('on');return}
+ const l=m.lines[i],W=$('#plot').clientWidth;
+ mk.style.left=(l[1]/m.dur*W)+'px';mk.classList.add('on');$('#flag').textContent=mmss(l[1]);
+ const f=$(`.lane .seg[data-line="${i}"]`);if(f)f.classList.add('on');
+ const fl=$('#flag'),half=fl.offsetWidth/2;
+ if(l[1]/m.dur*W<half+2)fl.style.transform='translateX(0)',fl.style.left='-1px';else fl.style.transform='translateX(-50%)',fl.style.left='50%';
+}
+function copyText(s){try{navigator.clipboard&&navigator.clipboard.writeText(s)}catch(e){}}
+function announce(t){let l=$('#live');if(!l){l=document.createElement('div');l.id='live';l.className='sr';l.setAttribute('aria-live','polite');document.body.appendChild(l)}l.textContent=t}
+function anchorTo(t){
+ const m=MEET[S.meet];let best=0,bd=1e9;
+ m.lines.forEach((l,i)=>{const d=t>=l[1]&&t<=l[2]?0:Math.min(Math.abs(l[1]-t),Math.abs(l[2]-t));if(d<bd){bd=d;best=i}});
+ S.anchor=best;S.active=null;render();
+ const sc=$('#scroll'),ln=$(`.ln[data-i="${best}"]`),tl=$('#tl');
+ sc.scrollTop+=ln.getBoundingClientRect().top-sc.getBoundingClientRect().top-tl.offsetHeight-40;updateStuck();
+}
+function flash(kind,key){
+ if(S.tick)clearTimeout(S.tick);
+ if(kind==='line')S.copiedLine=key;else S.copiedChip=key;
+ render();announce(kind==='line'?'Référence copiée':'Identifiant copié');
+ S.tick=setTimeout(()=>{S.copiedLine=null;S.copiedChip=null;render()},1500);
+}
+document.addEventListener('click',e=>{
+ const t=e.target;
+ const chip=t.closest('[data-chip]');if(chip){copyText(chip.dataset.chip);if($('#win')&&$('#win').contains(chip))flash('chip',chip.dataset.chip);else{chip.classList.add('copied');setTimeout(()=>chip.classList.remove('copied'),1500)}return}
+ const act=t.closest('[data-act]');if(act){const a=act.dataset.act;
+  if(a==='insp'){S.insp=!S.insp;render()}
+  if(a==='fold'){S.fold=!S.fold;render()}
+  if(a==='err'){S.errBanner=false;render()}
+  if(a==='rec'){S.rec=!S.rec;S.empty=false;render()}
+  return}
+ const ev=t.closest('[data-ev]');if(ev){anchorTo(+ev.dataset.ev);return}
+ const sg=t.closest('.lane .seg[data-line]');if(sg){const i=+sg.dataset.line;anchorTo(MEET[S.meet].lines[i][1]);return}
+ const ln=t.closest('.ln');if(ln&&(t.closest('.tc')||t.closest('.cp'))){const i=+ln.dataset.i,l=MEET[S.meet].lines[i];copyText(`${MEET[S.meet].id} [${mmss(l[1])}]`);S.active=i;flash('line',i);return}
+ const row=t.closest('.row[data-m]');if(row&&$('#win').contains(row)){S.meet=row.dataset.m;S.active=null;S.anchor=null;S.fold=false;render();const sc=$('#scroll');if(sc)sc.scrollTop=0;return}
+ const pb=t.closest('[data-p]');if(pb){setPage(pb.dataset.p,pb.dataset.v)}
+});
+document.addEventListener('keydown',e=>{const ln=e.target.closest&&e.target.closest('.ln');if(ln&&(e.key==='Enter'||e.key===' ')){e.preventDefault();const i=+ln.dataset.i,l=MEET[S.meet].lines[i];copyText(`${MEET[S.meet].id} [${mmss(l[1])}]`);S.active=i;flash('line',i);setTimeout(()=>{const n=$(`.ln[data-i="${i}"]`);n&&n.focus()},0)}
+ if(e.altKey&&e.metaKey&&e.key==='0'){S.insp=!S.insp;render()}});
+document.addEventListener('mouseover',e=>{const ln=e.target.closest&&e.target.closest('.ln');if(!ln||!$('#win')||!$('#win').contains(ln))return;const i=+ln.dataset.i;if(S.active===i)return;S.active=i;paintMarkerOnly()});
+document.addEventListener('mouseout',e=>{const ln=e.target.closest&&e.target.closest('.ln');if(!ln)return;if(ln.contains(e.relatedTarget))return;S.active=null;paintMarkerOnly()});
+function paintMarkerOnly(){paintMarker()}
+document.addEventListener('focusin',e=>{const ln=e.target.closest&&e.target.closest('.ln');if(ln){S.active=+ln.dataset.i;paintMarker()}});
+document.addEventListener('focusout',e=>{const ln=e.target.closest&&e.target.closest('.ln');if(ln){S.active=null;paintMarker()}});
+
+/* ---------- popover + menu bar ---------- */
+function mbItem(state){
+ const dot='<span class="dot"></span>';
+ const t=`<span>${ELAPSED}</span>`;
+ const lab={idle:'Clew, au repos',rec:`Clew, enregistrement en cours, ${ELAPSED}`,ver:`Clew, enregistrement, micro coupé et vérifié`,unc:`Clew, enregistrement, coupure du micro non confirmée`}[state];
+ const inner={idle:ic('wave'),rec:ic('wave')+dot+t,ver:ic('wave')+ic('micslash')+dot+t,unc:ic('wave')+ic('micslash')+ic('warnf','warn')+dot+t}[state];
+ return `<div class="mb" role="img" aria-label="${lab}"><span class="clock">jeu. 26 nov.  14:28</span><span class="item">${inner}</span></div>`;
+}
+function popover(kind){
+ const mic=kind==='unc'?{i:'micslash',t:'Micro coupé, non confirmé'}:{i:'mic',t:'Micro actif'};
+ const rec=`<div class="z"><button class="pbtn"><span class="dot"></span>Arrêter<span class="tm">${ELAPSED}</span></button><div class="psub">Enregistrement depuis 14:04</div></div>`;
+ const micz=`<div class="z"><button class="mic">${ic(mic.i)}<span>${mic.t}</span><span class="kc">⌘⇧M</span></button>${kind==='unc'?`<div class="mban" role="alert">${ic('warnf')}<span><b style="font-weight:600;display:block">Coupure non confirmée</b>Les autres participants peuvent encore vous entendre.</span></div>`:''}</div>`;
+ const rc=RECENTS.map((r,ri)=>`<div class="rcn${kind==='ok'&&ri===2?' hov':''}" role="button" tabindex="0" aria-label="Ouvrir dans Clew : ${esc(r[2])}"><div class="l1"><span class="mt">${r[0]}</span><span class="ex">${esc(r[2])}</span><span class="mt du">${r[1]}</span></div><div class="l2">${chipHTML(r[3],{block:true,quiet:true})}</div></div>`).join('');
+ const foot=`<div class="pfoot"><button>Ouvrir Clew<span class="kc">⌘0</span></button><button>Réglages…<span class="kc">⌘,</span></button><button>Quitter Clew<span class="kc">⌘Q</span></button></div>`;
+ return `<div class="pop" role="dialog" aria-label="Clew">${rec}${micz}<div class="z">${rc}</div><div class="z">${foot}</div></div>`;
+}
+function popSheet(th){
+ return `<div class="theme-col" data-theme="${th}"><h5>${th==='light'?'Clair':'Sombre'}</h5>
+  <div class="mbars">${[['idle','Au repos'],['rec','Enregistrement en cours'],['ver','Micro coupé, vérifié'],['unc','Micro coupé, non confirmé']].map(([k,c])=>`<div class="mbar"><div class="cap">${c}</div>${mbItem(k)}</div>`).join('')}</div>
+  <div class="pops"><div><div class="pop-cap" style="font:12px/16px var(--font-ui);color:var(--text2);margin-bottom:8px">Enregistrement, micro actif</div>${popover('ok')}</div><div><div style="font:12px/16px var(--font-ui);color:var(--text2);margin-bottom:8px">Enregistrement, coupure non confirmée</div>${popover('unc')}</div></div></div>`;
+}
+function chipSheet(th){
+ const m=MEET.a,i=3;const l=m.lines[i];const ref=`${m.id} [${mmss(l[1])}]`;
+ const rc=k=>`<div class="rcn${k==='hov'?' hov':''}"><div class="l1"><span class="mt">${RECENTS[2][0]}</span><span class="ex">${esc(RECENTS[2][2])}</span><span class="mt du">${RECENTS[2][1]}</span></div><div class="l2">${chipHTML(RECENTS[2][3],{block:true,quiet:true})}</div></div>`;
+ return `<div class="theme-col" data-theme="${th}"><h5>${th==='light'?'Clair':'Sombre'}</h5><div class="spec">
+  <div class="it"><div class="cap">En-tête de la réunion, et après un clic (Copié, 1,5 s)</div><div style="display:flex;gap:12px;flex-direction:column;align-items:flex-start">${chipHTML(m.id)}${chipHTML(m.id,{copied:true})}</div></div>
+  <div class="it"><div class="cap">Ligne de transcription, au survol : l’infobulle est la même référence</div><div class="linebox s-sol"><div class="tr" style="padding:0"><div class="turn s-sol"><div class="turn-h"><div class="who">${avHTML('sol')}<span>Solène</span></div></div><div class="ln hover showtip" style="margin-bottom:0"><button class="tc" tabindex="-1">${mmss(l[1])}</button><p class="tx">${esc(l[3])}</p><button class="cp" tabindex="-1">${ic('copy','cpi')}${ic('tick','t')}</button><span class="tip">${esc(ref)}</span></div></div></div></div></div>
+  <div class="it"><div class="cap">Menu contextuel d’une réunion de la liste : éléments texte du système, sans puce</div><div class="ctx" role="menu"><div class="mi" role="menuitem">${ic('copy')}Copier l’identifiant</div><hr><div class="mi" role="menuitem">${ic('trash')}Mettre à la corbeille…</div></div></div>
+  <div class="it"><div class="cap">Réunions récentes dans la fenêtre de la barre des menus : au repos, puis au survol</div><div style="width:320px" class="pop">${rc('')}${rc('hov')}</div></div>
+ </div></div>`;
+}
+
+/* ---------- page chrome ---------- */
+const CTRL=[['theme','Thème',[['auto','Auto'],['light','Clair'],['dark','Sombre']]],['insp','Inspecteur',[['1','Ouvert'],['0','Fermé']]],['meet','Réunion',[['a','4 voix'],['b','1 voix']]],['ww','Fenêtre',[['1440','1440 × 900'],['1280','1280 × 800']]],['rec','Enregistrement',[['1','En cours'],['0','Arrêté']]],['err','Bannière d’erreur',[['0','Non'],['1','Oui']]],['empty','État vide',[['0','Non'],['1','Oui']]]];
+function cur(k){return {theme:S.theme,insp:S.insp?'1':'0',meet:S.meet,ww:String(S.ww),rec:S.rec?'1':'0',err:S.err?'1':'0',empty:S.empty?'1':'0'}[k]}
+function pbar(){
+ $('#pbar').innerHTML=CTRL.map(([k,l,o])=>`<span><label>${l}</label><span class="tgl" role="group" aria-label="${l}">${o.map(([v,t])=>`<button data-p="${k}" data-v="${v}" aria-pressed="${cur(k)===v}">${t}</button>`).join('')}</span></span>`).join('')+`<span class="hint">Survoler une ligne : le repère suit. Cliquer l’horodatage : copie « id [mm:ss] ». Cliquer une puce de preuve : saut.</span>`;
+}
+function setPage(k,v){
+ if(k==='theme'){S.theme=v;applyTheme()}
+ if(k==='insp')S.insp=v==='1';
+ if(k==='meet'){S.meet=v;S.active=null;S.anchor=null;S.fold=false}
+ if(k==='ww')S.ww=+v;
+ if(k==='rec')S.rec=v==='1';
+ if(k==='err'){S.err=v==='1';S.errBanner=true;if(S.err){S.prevMeet=S.meet;S.meet='c'}else S.meet=S.prevMeet||'a'}
+ if(k==='empty')S.empty=v==='1';
+ pbar();render();
+}
+function applyTheme(){const r=document.documentElement;if(S.theme==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',S.theme)}
+function measure(){
+ const el=$('#meas');if(!el)return;
+ const det=$('.col-detail'),tx=$('.ln .tx'),list=$('.col-list');if(!det||!tx)return;
+ const probe=document.createElement('span');probe.style.cssText='position:absolute;visibility:hidden;white-space:nowrap;font:13px/20px var(--font-ui)';
+ const sample='On reprend le planning du lot trois. Avant de parler dates, je voudrais qu’on vérifie les dépendances avec la plateforme et les accès de recette';
+ probe.textContent=sample;document.body.appendChild(probe);const cw=probe.getBoundingClientRect().width/sample.length;probe.remove();
+ const w=tx.getBoundingClientRect().width;
+ el.textContent=`Liste ${Math.round(list.getBoundingClientRect().width)} pt, détail ${Math.round(det.getBoundingClientRect().width)} pt, colonne de texte ${Math.round(w)} pt ≈ ${Math.round(w/cw)} caractères par ligne (corps 13 pt, mesuré dans ce rendu).`;
+}
+/* ---------- boot ---------- */
+function boot(){
+ applyTheme();
+ $('#popmount').innerHTML=popSheet('light')+popSheet('dark');
+ $('#chipmount').innerHTML=chipSheet('light')+chipSheet('dark');
+ if(FRAME){const map={lib:'s-lib',pop:'s-pop',chip:'s-chip'};$('#'+map[FRAME]).classList.add('on')}
+ else $$('.sect').forEach(s=>s.classList.add('on'));
+ pbar();render();fitChips();
+ const hv=q.get('hov');if(hv!==null){const m=MEET[S.meet];const i=m.lines.findIndex(l=>l[1]===+hv);S.active=i;S.hovTip=q.get('tip')==='1';render()}
+ const an=q.get('anchor');if(an!==null){anchorTo(+an);if(hv!==null){const m=MEET[S.meet];S.active=m.lines.findIndex(l=>l[1]===+hv);S.hovTip=q.get('tip')==='1';const sc=$('#scroll').scrollTop;render();$('#scroll').scrollTop=sc;updateStuck()}}
+ if(q.get('cp')!==null){const m=MEET[S.meet];S.copiedLine=m.lines.findIndex(l=>l[1]===+q.get('cp'));const sc=$('#scroll').scrollTop;render();$('#scroll').scrollTop=sc}
+ document.documentElement.dataset.ready='1';
+ if(q.get('dbg')){const w=$('#win').getBoundingClientRect();const p=document.createElement('pre');p.id='dbg';p.textContent=JSON.stringify({iw:innerWidth,ih:innerHeight,win:[w.x,w.y,w.width,w.height],doc:[document.documentElement.scrollWidth,document.documentElement.scrollHeight],pm:[$('#popmount').offsetWidth,$('#popmount').offsetHeight],cm:[$('#chipmount').offsetWidth,$('#chipmount').offsetHeight]});document.body.appendChild(p)}
+}
+if(document.fonts&&document.fonts.load){Promise.all([document.fonts.load('400 11px "SF Mono Local"'),document.fonts.load('500 12px "SF Mono Local"')]).catch(()=>{}).then(()=>document.fonts.ready).then(boot);document.fonts.addEventListener&&document.fonts.addEventListener('loadingdone',()=>{if(document.documentElement.dataset.ready==='1')fitChips()})}else boot();
+window.addEventListener('resize',()=>{fitChips();if(!S.empty){drawTimeline();paintMarker()}});
+})();
+
+</script>
+</body>
+</html>

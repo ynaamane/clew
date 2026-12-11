@@ -6,11 +6,10 @@ public enum LibraryFilter: Hashable {
     case unanchored
     case notIndexed
     case speaker(String)
-    case enroll
 
     public func apply(to meetings: [MeetingSummary]) -> [MeetingSummary] {
         switch self {
-        case .all, .enroll:
+        case .all:
             return meetings
         case .withActions:
             return meetings.filter { ($0.actionItemCount ?? 0) > 0 }
@@ -25,12 +24,11 @@ public enum LibraryFilter: Hashable {
 
     public var symbolName: String {
         switch self {
-        case .all: return "square.stack"
-        case .withActions: return "star"
-        case .unanchored: return "flag"
-        case .notIndexed: return "slash.circle"
-        case .speaker: return "circle.circle"
-        case .enroll: return "plus"
+        case .all: return "tray.full"
+        case .withActions: return RowIndicator.actions(count: 1).symbolName
+        case .unanchored: return RowIndicator.unanchored(count: 1).symbolName
+        case .notIndexed: return "text.badge.xmark"
+        case .speaker: return "person.crop.circle"
         }
     }
 }
@@ -56,10 +54,7 @@ public struct LibrarySidebarSection: Identifiable, Hashable {
 }
 
 public struct LibrarySidebar {
-    public static func sections(
-        for meetings: [MeetingSummary],
-        enrolledSpeakers: [String]
-    ) -> [LibrarySidebarSection] {
+    public static func sections(for meetings: [MeetingSummary]) -> [LibrarySidebarSection] {
         let allHaveActionData = meetings.allSatisfy { $0.actionItemCount != nil }
         let allHaveAnchoringData = meetings.allSatisfy { $0.unanchoredClaimCount != nil }
 
@@ -70,14 +65,7 @@ public struct LibrarySidebar {
             item("notIndexed", "Non indexées", .notIndexed, LibraryFilter.notIndexed.apply(to: meetings).count, false),
         ]
 
-        let people = enrolledSpeakers.map { name in
-            item("speaker-\(name)", name, .speaker(name), nil, false)
-        } + [item("enroll", "Enrôler…", .enroll, nil, false)]
-
-        return [
-            LibrarySidebarSection(id: "library", title: "Bibliothèque", items: library),
-            LibrarySidebarSection(id: "people", title: "Personnes", items: people),
-        ]
+        return [LibrarySidebarSection(id: "library", title: "Bibliothèque", items: library)]
     }
 
     private static func item(_ id: String, _ title: String, _ filter: LibraryFilter, _ count: Int?, _ hasUnknowns: Bool) -> LibrarySidebarItem {

@@ -26,6 +26,12 @@ public struct TranscriptDocument: Equatable {
         return utterances.compactMap { seen.insert($0.speaker).inserted ? $0.speaker : nil }
     }
 
+    public var voiceCount: Int? {
+        let seen = speakers
+        guard !seen.isEmpty, !seen.contains("Unknown") else { return nil }
+        return seen.count
+    }
+
     public init(markdown: String) throws {
         var language = ""
         var duration: TimeInterval = 0
@@ -67,6 +73,13 @@ public struct TranscriptDocument: Equatable {
         self.utterances = parsed
     }
 
+    public var copyText: String {
+        let hasSpeakers = utterances.contains { $0.speaker != "Unknown" }
+        return utterances
+            .map { hasSpeakers ? "[\($0.timecode)] \($0.speaker): \($0.text)" : "[\($0.timecode)] \($0.text)" }
+            .joined(separator: "\n")
+    }
+
     public init(contentsOf url: URL) throws {
         try self.init(markdown: String(contentsOf: url, encoding: .utf8))
     }
@@ -105,5 +118,28 @@ public struct TranscriptDocument: Equatable {
         let parts = text.split(separator: ":").map(String.init)
         guard parts.count >= 2, parts.allSatisfy({ Int($0) != nil }) else { return nil }
         return parts.reduce(0) { $0 * 60 + TimeInterval(Int($1)!) }
+    }
+}
+
+public struct TranscriptionEngineInfo: Decodable {
+    public struct Voices: Decodable {
+        public let status: String
+        public let speakers: Int?
+    }
+
+    public let engine: String
+    public let fallback_used: Bool
+    public let voices: Voices?
+    public let mic_only: Bool?
+
+    public var displayText: String {
+        fallback_used ? "Basculement automatique · \(engine)" : "Moteur · \(engine)"
+    }
+
+    public static func load(from directory: URL) -> TranscriptionEngineInfo? {
+        guard let data = try? Data(contentsOf: directory.appendingPathComponent("transcription_engine.json")) else {
+            return nil
+        }
+        return try? JSONDecoder().decode(Self.self, from: data)
     }
 }

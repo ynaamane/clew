@@ -15,7 +15,13 @@ final class AccessibilityIdentifierTests: XCTestCase {
     func testEveryIdentifierIsDeclaredOnceSoTheTreeCannotBeAmbiguous() throws {
         var seen: [String: String] = [:]
 
-        for file in ["LibraryWindow.swift", "MeetingDetailView.swift", "MeetingInspector.swift", "InlineBanner.swift"] {
+        let files = [
+            "LibraryWindow.swift", "LibrarySidebarView.swift", "MeetingRowView.swift", "MeetingDetailView.swift", "MeetingInspector.swift",
+            "InlineBanner.swift", "MeetingHeaderView.swift", "ReferenceChip.swift", "BackchannelFoldRow.swift", "TranscriptLineRow.swift",
+            "RecordingBand.swift", "AnchoringBand.swift", "PopoverRecordZone.swift", "PopoverMicZone.swift", "PopoverRecentsZone.swift",
+            "PopoverRecentRow.swift", "MenuBarStatus.swift",
+        ]
+        for file in files {
             let text = try source(file)
             for raw in text.components(separatedBy: ".accessibilityIdentifier(\"").dropFirst() {
                 let identifier = String(raw.prefix(while: { $0 != "\"" }))
@@ -33,22 +39,62 @@ final class AccessibilityIdentifierTests: XCTestCase {
 
     func testTheControlsAReviewHasToDriveAreAddressable() throws {
         let expected: [String: [String]] = [
-            "LibraryWindow.swift": [
+            "LibrarySidebarView.swift": [
                 "library.sidebar",
+            ],
+            "LibraryWindow.swift": [
                 "library.meetingList",
                 "library.recordButton",
                 "library.search",
+                "library.inspectorToggle",
+                "library.retranscribeMenu",
+                "library.deleteMeetingButton",
+                "meeting.copyTranscript",
             ],
             "MeetingDetailView.swift": [
                 "meeting.transcript",
-                "meeting.backchannelToggle",
                 "meeting.envelope",
+            ],
+            "MeetingHeaderView.swift": [
+                "meeting.transcriptionEngine",
+            ],
+            "ReferenceChip.swift": [
+                "meeting.identifier",
+                "meeting.copyIdentifier",
+            ],
+            "BackchannelFoldRow.swift": [
+                "meeting.backchannelToggle",
+            ],
+            "TranscriptLineRow.swift": [
+                "meeting.copyReference",
+                "meeting.transcriptLine",
+            ],
+            "RecordingBand.swift": [
+                "meeting.recordingBand",
+            ],
+            "AnchoringBand.swift": [
+                "meeting.anchoringBand",
             ],
             "MeetingInspector.swift": [
                 "inspector.form",
             ],
             "InlineBanner.swift": [
                 "banner",
+            ],
+            "PopoverRecordZone.swift": [
+                "popover.recordButton",
+            ],
+            "PopoverMicZone.swift": [
+                "popover.micRow",
+                "popover.muteWarning",
+            ],
+            "PopoverRecentRow.swift": [
+                "popover.recentRow",
+                "popover.openMeeting",
+                "popover.copyIdentifier",
+            ],
+            "MenuBarStatus.swift": [
+                "menubar.status",
             ],
         ]
 

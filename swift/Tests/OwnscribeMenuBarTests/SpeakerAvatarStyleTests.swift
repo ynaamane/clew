@@ -1,122 +1,156 @@
-import Testing
-import SwiftUI
+import AppKit
+import XCTest
 @testable import OwnscribeMenuBar
 
-@Suite struct SpeakerAvatarStyleTests {
-    @Test func ownerGetsGreen() {
-        #expect(SpeakerAvatarStyle.color(for: "Owner") == .green)
+final class SpeakerAvatarStyleTests: XCTestCase {
+    private let appearances: [(label: String, name: NSAppearance.Name, variant: DynamicColor.Variant)] = [
+        ("light", .aqua, .light), ("dark", .darkAqua, .dark),
+    ]
+
+    private func rgb(_ token: AppColorToken, _ variant: DynamicColor.Variant) -> WCAGContrast.RGB {
+        WCAGContrast.RGB(hex: token.palette!.hex(for: variant))
     }
 
-    @Test func unknownGetsSecondary() {
-        #expect(SpeakerAvatarStyle.color(for: "Unknown") == .secondary)
+    private func content(_ name: NSAppearance.Name) -> WCAGContrast.RGB {
+        WCAGContrast.opaque(AppSurface.content.nsColor, in: name, over: .white)
     }
 
-    @Test func speaker00GetsBlue() {
-        #expect(SpeakerAvatarStyle.color(for: "SPEAKER_00") == .blue)
+    func testThePaletteHasSixEntries() {
+        XCTAssertEqual(SpeakerAvatarStyle.palette.count, 6)
     }
 
-    @Test func speaker01GetsPurple() {
-        #expect(SpeakerAvatarStyle.color(for: "SPEAKER_01") == .purple)
+    func testTheFirstVoicesGetTheFirstColoursInTheOrderTheySpoke() {
+        let palette = SpeakerPalette(speakers: ["Lucie", "Hugo", "Camille"])
+
+        XCTAssertEqual(palette.fill(for: "Lucie"), SpeakerAvatarStyle.palette[0])
+        XCTAssertEqual(palette.fill(for: "Hugo"), SpeakerAvatarStyle.palette[1])
+        XCTAssertEqual(palette.fill(for: "Camille"), SpeakerAvatarStyle.palette[2])
     }
 
-    @Test func speaker10DoesNotShareSpeaker00sColor() {
-        let s00 = SpeakerAvatarStyle.color(for: "SPEAKER_00")
-        let s10 = SpeakerAvatarStyle.color(for: "SPEAKER_10")
-        #expect(s00 != s10, "two speakers sharing an avatar reads as one person")
+    func testTheOwnerIsSkippedSoTheFirstOtherVoiceStillGetsTheFirstColour() {
+        let palette = SpeakerPalette(speakers: ["Owner", "Lucie", "Hugo"])
+
+        XCTAssertEqual(palette.fill(for: "Owner"), SpeakerAvatarStyle.owner)
+        XCTAssertEqual(palette.fill(for: "Lucie"), SpeakerAvatarStyle.palette[0])
+        XCTAssertEqual(palette.fill(for: "Hugo"), SpeakerAvatarStyle.palette[1])
     }
 
-    @Test func sevenConcurrentSpeakersAllGetDistinctColors() {
-        let speakers = (0..<7).map { String(format: "SPEAKER_%02d", $0) }
-        let colors = speakers.map { SpeakerAvatarStyle.color(for: $0) }
-        #expect(Set(colors).count == 7, "collapsed to \(Set(colors).count) colors for 7 speakers")
+    func testTheSeventhOtherVoiceWrapsOntoTheFirstColour() {
+        let speakers = (0..<7).map { "Voix \($0)" }
+        let palette = SpeakerPalette(speakers: speakers)
+
+        XCTAssertEqual(palette.fill(for: speakers[6]), palette.fill(for: speakers[0]))
+        XCTAssertNotEqual(palette.fill(for: speakers[5]), palette.fill(for: speakers[0]))
     }
 
-    @Test func theEighthSpeakerWrapsOntoTheFirstColor() {
-        #expect(SpeakerAvatarStyle.color(for: "SPEAKER_07") == SpeakerAvatarStyle.color(for: "SPEAKER_00"))
+    func testSixOtherVoicesInOneMeetingAllGetDistinctFills() {
+        let speakers = (0..<6).map { String(format: "SPEAKER_%02d", $0) }
+        let palette = SpeakerPalette(speakers: speakers)
+
+        XCTAssertEqual(Set(speakers.map { palette.fill(for: $0).palette!.light }).count, 6)
     }
 
-    @Test func aNegativeIndexReachesTheHashBranchInsteadOfSubscriptingOutOfRange() {
-        #expect(SpeakerAvatarStyle.color(for: "SPEAKER_-1") == .indigo)
+    func testTwoVoicesWhoseNamesWouldHashTogetherStillGetTwoColours() {
+        let names = ["Sam", "Idris", "Léa_B", "Marc_B", "Lucie", "Hugo", "Camille", "Nina", "Sofia", "Paul", "Anne", "Zoé"]
+        let palette = SpeakerPalette(speakers: names.prefix(6).map { $0 })
+
+        XCTAssertEqual(Set(names.prefix(6).map { palette.fill(for: $0).palette!.light }).count, 6, "a hash of the name collides over six colours; the order of appearance cannot")
     }
 
-    @Test func aMalformedIndexReachesTheHashBranch() {
-        #expect(SpeakerAvatarStyle.color(for: "SPEAKER_ab") == .orange)
-        #expect(SpeakerAvatarStyle.color(for: "SPEAKER_1_2") == .cyan)
+    func testAVoiceNotListedInTheMeetingFallsBackToTheNeutralUnidentifiedFill() {
+        XCTAssertEqual(SpeakerPalette(speakers: ["Lucie"]).fill(for: "Stranger"), SpeakerAvatarStyle.unidentified)
     }
 
-    @Test func displayLabelExtractsSuffix() {
-        #expect(SpeakerAvatarStyle.displayLabel(for: "SPEAKER_01") == "01")
-        #expect(SpeakerAvatarStyle.displayLabel(for: "SPEAKER_00") == "00")
-        #expect(SpeakerAvatarStyle.displayLabel(for: "SPEAKER_10") == "10")
+    func testTheOwnerIsNeutralInkAndNotOneOfTheSpeakerHues() {
+        let owner = SpeakerPalette(speakers: ["Owner"]).fill(for: "Owner")
+
+        XCTAssertEqual(owner, SpeakerAvatarStyle.owner)
+        XCTAssertFalse(SpeakerAvatarStyle.palette.contains(owner))
+        for appearance in appearances {
+            XCTAssertLessThan(ColorDistance.chroma(rgb(owner, appearance.variant)), 0.02, "Moi is drawn in neutral ink in \(appearance.label)")
+        }
     }
 
-    @Test func displayLabelAbbreviatesSpecialNames() {
-        #expect(SpeakerAvatarStyle.displayLabel(for: "Owner") == "O")
-        #expect(SpeakerAvatarStyle.displayLabel(for: "Unknown") == "?")
+    func testAnUnidentifiedVoiceIsNeutralAndDistinctFromTheOwner() {
+        XCTAssertEqual(SpeakerPalette(speakers: ["Unknown"]).fill(for: "Unknown"), SpeakerAvatarStyle.unidentified)
+        XCTAssertNotEqual(SpeakerAvatarStyle.unidentified, SpeakerAvatarStyle.owner)
+        XCTAssertFalse(SpeakerAvatarStyle.palette.contains(SpeakerAvatarStyle.unidentified))
+        for appearance in appearances {
+            XCTAssertLessThan(ColorDistance.chroma(rgb(SpeakerAvatarStyle.unidentified, appearance.variant)), 0.02)
+        }
     }
 
-    @Test func displayLabelAbbreviatesEnrolledNames() {
-        #expect(SpeakerAvatarStyle.displayLabel(for: "Léa_B") == "LB")
-        #expect(SpeakerAvatarStyle.displayLabel(for: "Marc_B") == "MB")
-        #expect(SpeakerAvatarStyle.displayLabel(for: "Marie_Claire") == "MC")
-        #expect(SpeakerAvatarStyle.displayLabel(for: "Sam") == "S")
+    func testTheSameVoiceListedTwiceKeepsItsFirstColour() {
+        let palette = SpeakerPalette(speakers: ["Lucie", "Hugo", "Lucie"])
+
+        XCTAssertEqual(palette.fill(for: "Lucie"), SpeakerAvatarStyle.palette[0])
+        XCTAssertEqual(palette.fill(for: "Hugo"), SpeakerAvatarStyle.palette[1])
     }
 
-    @Test func colorDistinguishesSPEAKERPattern() {
-        let s00 = SpeakerAvatarStyle.color(for: "SPEAKER_00")
-        let s01 = SpeakerAvatarStyle.color(for: "SPEAKER_01")
-        #expect(s00 != s01, "SPEAKER_00 and SPEAKER_01 must have different colors")
+    func testNoSpeakerColourBorrowsTheMeaningOfAnotherToken() {
+        let reserved: [(String, AppColorToken)] = [
+            ("ok", AppSurface.ok), ("attention", AppSurface.attention), ("recording", AppSurface.recording),
+            ("accent", AppAccentColor.token),
+        ]
+        for appearance in appearances {
+            for (index, fill) in SpeakerAvatarStyle.palette.enumerated() {
+                for (name, token) in reserved {
+                    let distance = ColorDistance.oklab(rgb(fill, appearance.variant), rgb(token, appearance.variant))
+                    XCTAssertGreaterThanOrEqual(distance, 10, "speaker colour \(index) in \(appearance.label) is too close to the \(name) token (\(distance))")
+                }
+            }
+        }
     }
 
-    @Test func enrolledNamesGetConsistentColors() {
-        let sam1 = SpeakerAvatarStyle.color(for: "Sam")
-        let sam2 = SpeakerAvatarStyle.color(for: "Sam")
-        #expect(sam1 == sam2, "Same name must get same color")
-
-        let idris = SpeakerAvatarStyle.color(for: "Idris")
-        #expect(idris == SpeakerAvatarStyle.color(for: "Idris"), "Same name must get same color")
-
-        let lea = SpeakerAvatarStyle.color(for: "Léa_B")
-        #expect(lea == SpeakerAvatarStyle.color(for: "Léa_B"), "Same name must get same color")
+    func testEveryPairOfSpeakerColoursIsToldApartInBothAppearances() {
+        let everyone = SpeakerAvatarStyle.palette + [SpeakerAvatarStyle.owner]
+        for appearance in appearances {
+            for (first, second) in everyone.indices.flatMap({ i in everyone.indices.filter { $0 > i }.map { (i, $0) } }) {
+                let distance = ColorDistance.oklab(rgb(everyone[first], appearance.variant), rgb(everyone[second], appearance.variant))
+                XCTAssertGreaterThanOrEqual(distance, 9, "colours \(first) and \(second) read as one in \(appearance.label) (\(distance))")
+            }
+        }
     }
 
-    @Test func enrolledNamesDoNotCollapseToOnePurple() {
-        let sam = SpeakerAvatarStyle.color(for: "Sam")
-        let idris = SpeakerAvatarStyle.color(for: "Idris")
-        let marc = SpeakerAvatarStyle.color(for: "Marc_B")
-
-        let speaker01Purple = Color.purple
-
-        let allPurple = (sam == speaker01Purple && idris == speaker01Purple && marc == speaker01Purple)
-        #expect(!allPurple, "F9: Enrolled names must not all collapse to purple (the old behavior)")
+    func testEveryLaneColourClearsThreeToOneOnTheContentSurface() {
+        for appearance in appearances {
+            let background = content(appearance.name)
+            for fill in SpeakerAvatarStyle.palette + [SpeakerAvatarStyle.owner, SpeakerAvatarStyle.unidentified] {
+                let ratio = WCAGContrast.ratio(rgb(fill, appearance.variant), background)
+                XCTAssertGreaterThanOrEqual(ratio, 3, "a lane mark must stay a visible graphic in \(appearance.label): \(ratio)")
+            }
+        }
     }
 
-    @Test func deterministicColorMapping() {
-        #expect(SpeakerAvatarStyle.color(for: "Sam") == .teal)
-        #expect(SpeakerAvatarStyle.color(for: "Idris") == .teal)
-        #expect(SpeakerAvatarStyle.color(for: "Léa_B") == .indigo)
-        #expect(SpeakerAvatarStyle.color(for: "Marc_B") == .cyan)
+    func testTheInitialInPrimaryInkClearsFourPointFiveOnItsOwnTint() {
+        let speakers = SpeakerPalette(speakers: ["Owner", "Unknown", "A", "B", "C", "D", "E", "F"])
+        for appearance in appearances {
+            let surface = content(appearance.name)
+            for speaker in ["Owner", "Unknown", "A", "B", "C", "D", "E", "F"] {
+                let tint = WCAGContrast.opaque(speakers.tint(for: speaker).nsColor, in: appearance.name, over: surface)
+                let ink = WCAGContrast.opaque(NSColor.labelColor, in: appearance.name, over: tint)
+                let ratio = WCAGContrast.ratio(ink, tint)
+                XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(speaker) initial on its tint in \(appearance.label): \(ratio)")
+            }
+        }
     }
 
-    @Test func enrolledNamesGetDistinctColors() {
-        let sam = SpeakerAvatarStyle.color(for: "Sam")
-        let lea = SpeakerAvatarStyle.color(for: "Léa_B")
-        let marc = SpeakerAvatarStyle.color(for: "Marc_B")
+    func testTheTintIsSeventeenPercentOfTheFill() {
+        for appearance in appearances {
+            let resolved = WCAGContrast.resolve(SpeakerPalette(speakers: ["Lucie"]).tint(for: "Lucie").nsColor, in: appearance.name)
 
-        #expect(sam != lea, "Sam and Léa_B must have different colors")
-        #expect(sam != marc, "Sam and Marc_B must have different colors")
-        #expect(lea != marc, "Léa_B and Marc_B must have different colors")
+            XCTAssertEqual(resolved.alpha, 0.17, accuracy: 0.005)
+        }
     }
 
-    @Test func twoEnrolledNamesCanShareAColourAndTheInitialIsWhatSeparatesThem() {
-        // FNV-1a modulo a 7-colour palette cannot promise distinct colours for
-        // arbitrary names, and "Sam" and "Idris" are a real collision (both teal,
-        // pinned above). The pair is kept here on purpose: the previous version of
-        // this suite asserted pairwise distinctness on the two sample names it
-        // happened to hold, which read as a guarantee the palette does not make.
-        // What actually separates them at a glance is the initial.
-        #expect(SpeakerAvatarStyle.color(for: "Sam") == SpeakerAvatarStyle.color(for: "Idris"))
-        #expect(SpeakerAvatarStyle.displayLabel(for: "Sam")
-                != SpeakerAvatarStyle.displayLabel(for: "Idris"))
+    func testDisplayLabelOfARawDiarizationIdIsTheNumberOfTheVoiceItBecomes() {
+        XCTAssertEqual(SpeakerAvatarStyle.displayLabel(for: "SPEAKER_01"), "2")
+        XCTAssertEqual(SpeakerAvatarStyle.displayLabel(for: "SPEAKER_10"), "11")
+    }
+
+    func testDisplayLabelAbbreviatesEnrolledNamesToAtMostTwoInitials() {
+        XCTAssertEqual(SpeakerAvatarStyle.displayLabel(for: "Léa_B"), "LB")
+        XCTAssertEqual(SpeakerAvatarStyle.displayLabel(for: "Sam"), "S")
+        XCTAssertEqual(SpeakerAvatarStyle.displayLabel(for: "Marie_Claire_Dupont"), "MC")
     }
 }

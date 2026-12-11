@@ -46,7 +46,7 @@ final class TestRunnerSignalHygieneTests: XCTestCase {
             .sorted()
 
         XCTAssertEqual(
-            uninjected.count, 13,
+            uninjected.count, 12,
             "Measured: an AppState built WITHOUT the seam moves this process's dispositions from [0, 0] to [1, 1] — SIGTERM and SIGINT both ignored — so the xctest runner becomes unkillable by `kill` and needs SIGKILL. \(uninjected.count) files do that today: \(uninjected.joined(separator: ", ")). They are not broken and their assertions are sound, so this is a NAMED gap rather than a pretended pass: the count is pinned so the number cannot grow unnoticed, and it should fall as suites adopt the seam. If you add a suite that constructs AppState, inject terminationSignals and lower this number.")
     }
 }

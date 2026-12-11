@@ -117,8 +117,9 @@ final class MeetingOutputPathsCollisionTests: XCTestCase {
             "A collided path with _2 suffix must parse correctly through RecentTranscriptsStore — blank dates in the window are the regression this test prevents")
 
         XCTAssertEqual(
-            summary.displayDate, "28 Jan · 13:10",
-            "The parsed date must be exact, not garbage or truncated")
+            summary.displayDate, "28 janv.",
+            "The parsed date must be exact, not garbage or truncated; the time moves to the title because the _2 is a counter, not a name")
+        XCTAssertEqual(summary.displayTitle, "13:10", "a same-minute counter must never be shown as the title « 2 »")
     }
 
     func testNonCollidedPostRenameParsesCorrectly() throws {
@@ -140,7 +141,7 @@ final class MeetingOutputPathsCollisionTests: XCTestCase {
             hasSummary: false)
 
         XCTAssertEqual(
-            summary.displayDate, "28 Jan · 13:10",
+            summary.displayDate, "28 janv. · 13:10",
             "Date must parse correctly after Python appends slug to non-collided name")
 
         XCTAssertEqual(
@@ -171,12 +172,12 @@ final class MeetingOutputPathsCollisionTests: XCTestCase {
             hasSummary: false)
 
         XCTAssertEqual(
-            summary.displayDate, "28 Jan · 13:10",
+            summary.displayDate, "28 janv. · 13:10",
             "Date must parse correctly when Swift added _2 and Python appended slug")
 
-        XCTAssertTrue(
-            summary.displayTitle.hasSuffix(" 2") || summary.displayTitle == "2_project technical review",
-            "Title should either show clean '2' suffix if Python stripped, or '2_...' if not")
+        XCTAssertEqual(
+            summary.displayTitle, "Project technical review",
+            "the _2 counter in front of the slug is dropped, never shown as « 2_project… » or « … 2 »")
     }
 
     func testPythonStrippedCollisionParsesCleanly() throws {
@@ -198,7 +199,7 @@ final class MeetingOutputPathsCollisionTests: XCTestCase {
             hasSummary: false)
 
         XCTAssertEqual(
-            summary.displayDate, "28 Jan · 13:10",
+            summary.displayDate, "28 janv. · 13:10",
             "Date must parse after Python strips _2 and appends slug with collision -2")
 
         XCTAssertEqual(

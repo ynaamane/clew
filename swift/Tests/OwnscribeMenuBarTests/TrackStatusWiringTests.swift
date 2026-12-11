@@ -1,32 +1,47 @@
+import AVFoundation
 import XCTest
 @testable import OwnscribeMenuBar
 
 final class TrackStatusWiringTests: XCTestCase {
+    private func writeWav(at url: URL, seconds: Double, tone: Bool) throws {
+        let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
+        let frames = AVAudioFrameCount(seconds * 16000)
+        let file = try AVAudioFile(forWriting: url, settings: format.settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames)!
+        buffer.frameLength = frames
+        if tone {
+            for frame in 0..<Int(frames) { buffer.floatChannelData![0][frame] = sin(2 * .pi * 440 * Float(frame) / 16000) * 0.5 }
+        }
+        try file.write(from: buffer)
+    }
+
+    private func meetingDirectory() throws -> URL {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("wire-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        return directory
+    }
+
     func testSilentAndSpeechTracksRenderDifferently() throws {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        let silentDir = home.appendingPathComponent("clew/2026-07-27_1352")
-        let speechDir = home.appendingPathComponent("clew/2026-07-27_1536_project-technical-review-key-points")
+        let silentDir = try meetingDirectory()
+        let speechDir = try meetingDirectory()
+        try writeWav(at: silentDir.appendingPathComponent("recording.wav"), seconds: 2, tone: false)
+        try writeWav(at: speechDir.appendingPathComponent("recording.wav"), seconds: 2, tone: true)
 
-        let silent = AudioTracksPresence.checkTracks(in: silentDir)
-            .first { $0.filename == "recording.wav" }
-        let speech = AudioTracksPresence.checkTracks(in: speechDir)
-            .first { $0.filename == "recording.wav" }
+        let silent = try XCTUnwrap(AudioTrackRow.rows(from: AudioTracksPresence.checkTracks(in: silentDir)).first { $0.title == "Mixage" })
+        let speech = try XCTUnwrap(AudioTrackRow.rows(from: AudioTracksPresence.checkTracks(in: speechDir)).first { $0.title == "Mixage" })
 
-        let silentStatus = try XCTUnwrap(silent).displayStatus
-        let speechStatus = try XCTUnwrap(speech).displayStatus
-
-        XCTAssertNotEqual(silentStatus, speechStatus, "a silent capture must not render like one with speech")
-        XCTAssertFalse(silentStatus.contains("✓"), "33s of pure silence must not carry a checkmark")
-        XCTAssertTrue(speechStatus.contains("✓"), "a real meeting must carry a checkmark")
+        XCTAssertNotEqual(silent.symbolName, speech.symbolName, "a silent capture must not render like one with speech")
+        XCTAssertEqual(silent.symbolName, "exclamationmark.triangle", "silence must not carry a checkmark")
+        XCTAssertEqual(speech.symbolName, "checkmark.circle", "a real capture must carry a checkmark")
     }
 
     func testAbsentTrackRendersDash() throws {
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("wire-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: tmp) }
+        let tmp = try meetingDirectory()
 
-        let track = try XCTUnwrap(AudioTracksPresence.checkTracks(in: tmp).first)
+        let row = try XCTUnwrap(AudioTrackRow.rows(from: AudioTracksPresence.checkTracks(in: tmp)).first)
 
-        XCTAssertEqual(track.displayStatus, "—", "an absent track must render as a dash, never a checkmark")
+        XCTAssertEqual(row.durationText, "—", "an absent track must render as a dash, never a checkmark")
+        XCTAssertNotEqual(row.symbolName, "checkmark.circle")
     }
 }

@@ -8,10 +8,11 @@ public enum MeetingRowTitle {
 
     public static func resolve(
         directory: URL,
-        fileManager: FileManager = .default
+        fileManager: FileManager = .default,
+        cache: MeetingFactsCache = .shared
     ) -> Pair {
         let parts = directory.lastPathComponent.split(separator: "_", maxSplits: 2, omittingEmptySubsequences: false)
-        let slug = parts.count >= 3 ? String(parts[2]) : (parts.count == 1 ? String(parts[0]) : "")
+        let slug = parts.count >= 3 ? withoutCollisionCounter(String(parts[2])) : (parts.count == 1 ? String(parts[0]) : "")
         let timestamp = parts.count >= 2 ? "\(parts[0])_\(parts[1])" : ""
 
         if !slug.isEmpty, !isLLMRefusal(slug) {
@@ -19,7 +20,7 @@ public enum MeetingRowTitle {
             return Pair(title: titleText, subtitle: formatDate(timestamp, includeTime: true))
         }
 
-        if let firstLine = firstTranscriptLine(directory: directory, fileManager: fileManager) {
+        if let firstLine = firstTranscriptLine(directory: directory, cache: cache) {
             return Pair(title: firstLine, subtitle: formatDate(timestamp, includeTime: true))
         }
 
@@ -27,19 +28,25 @@ public enum MeetingRowTitle {
         return Pair(title: timeText, subtitle: formatDate(timestamp, includeTime: false))
     }
 
-    private static func firstTranscriptLine(directory: URL, fileManager: FileManager) -> String? {
+    static let excerptBudget = 90
+
+    private static let collisionCounter = try! NSRegularExpression(pattern: "^\\d+(?:_|\\z)")
+
+    private static func withoutCollisionCounter(_ remainder: String) -> String {
+        let range = NSRange(remainder.startIndex..., in: remainder)
+        guard let match = collisionCounter.firstMatch(in: remainder, range: range),
+              let counter = Range(match.range, in: remainder)
+        else { return remainder }
+        return String(remainder[counter.upperBound...])
+    }
+
+    private static func firstTranscriptLine(directory: URL, cache: MeetingFactsCache) -> String? {
         let transcriptURL = directory.appendingPathComponent("transcript.md")
-        guard let doc = try? TranscriptDocument(contentsOf: transcriptURL),
-              let first = doc.utterances.first(where: { !$0.isBackchannel }) else {
+        guard let first = cache.facts(forTranscriptAt: transcriptURL)?.firstSubstantiveLine else {
             return nil
         }
 
-        let maxLength = 60
-        let trimmed = first.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.count <= maxLength {
-            return trimmed
-        }
-        return String(trimmed.prefix(maxLength)).trimmingCharacters(in: .whitespaces) + "…"
+        return ExcerptTruncation.wordBoundary(first, max: excerptBudget)
     }
 
     private static func isLLMRefusal(_ slug: String) -> Bool {
@@ -83,33 +90,11 @@ public enum MeetingRowTitle {
     }
 
     private static func formatDate(_ timestamp: String, includeTime: Bool) -> String {
-        guard let day = folderDateFormatter.date(from: timestamp) else {
+        let calendar = Calendar.current
+        guard let day = FolderTimestamp.date(fromFolderName: timestamp, calendar: calendar) else {
             return ""
         }
-
-        if includeTime {
-            return readableDateFormatter.string(from: day)
-        } else {
-            return dateOnlyFormatter.string(from: day)
-        }
+        let date = FrenchDate.dayMonth(of: day, calendar: calendar)
+        return includeTime ? "\(date) · \(FrenchDate.time(of: day, calendar: calendar))" : date
     }
-
-    private static let folderDateFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd_HHmm"
-        f.locale = Locale(identifier: "en_US_POSIX")
-        return f
-    }()
-
-    private static let readableDateFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "d MMM · HH:mm"
-        return f
-    }()
-
-    private static let dateOnlyFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "d MMM"
-        return f
-    }()
 }

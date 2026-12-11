@@ -19,7 +19,7 @@ final class LibrarySidebarTests: XCTestCase {
     }
 
     func testSidebarStaysWithinTwoLevelsOfHierarchy() {
-        let sections = LibrarySidebar.sections(for: [], enrolledSpeakers: ["Sam"])
+        let sections = LibrarySidebar.sections(for: [])
 
         for section in sections {
             for item in section.items {
@@ -32,7 +32,7 @@ final class LibrarySidebarTests: XCTestCase {
 
     func testTheUnanchoredFilterIsNotLabelledAsItsOwnOpposite() {
         let withMissingEvidence = meeting("bad", unanchored: 2)
-        let item = LibrarySidebar.sections(for: [withMissingEvidence], enrolledSpeakers: [])
+        let item = LibrarySidebar.sections(for: [withMissingEvidence])
             .flatMap(\.items)
             .first { $0.filter == .unanchored }
 
@@ -47,7 +47,7 @@ final class LibrarySidebarTests: XCTestCase {
     }
 
     func testLibraryLabelsFitTheSidebarTheyAreRenderedIn() {
-        let widest = LibrarySidebar.sections(for: [meeting("a")], enrolledSpeakers: [])
+        let widest = LibrarySidebar.sections(for: [meeting("a")])
             .first { $0.id == "library" }?
             .items
             .map(\.title.count)
@@ -58,32 +58,23 @@ final class LibrarySidebarTests: XCTestCase {
             "\"Toutes les réunions\" is the longest at 19 characters / 117pt, and a row spends ~73pt on inset, icon, gaps and badge, so it needs ~190pt of the 216pt column. The labels fit. Truncation in a render means the column width is not reaching the column — see testColumnWidthIsAppliedToTheSidebarContainerNotTheListInsideIt — not that a label is too long. Shortening them was tried, fixed nothing, and inverted one label's meaning.")
     }
 
-    func testColumnWidthIsAppliedToTheSidebarContainerNotTheListInsideIt() throws {
-        let source = try String(
-            contentsOf: URL(fileURLWithPath: #filePath)
-                .deletingLastPathComponent()
-                .deletingLastPathComponent()
-                .deletingLastPathComponent()
-                .appendingPathComponent("Sources/OwnscribeMenuBar/LibraryWindow.swift"),
-            encoding: .utf8)
+    func testColumnWidthIsChainedOnTheListThatIsTheSidebarColumnRoot() throws {
+        let lines = try SourceGuard.lines("LibrarySidebarView.swift")
 
-        let lines = source.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        let widthLine = try XCTUnwrap(
-            lines.firstIndex { $0.contains("navigationSplitViewColumnWidth(min: 180") },
-            "the sidebar column width declaration moved or was removed")
-        let closingBrace = try XCTUnwrap(
-            lines.firstIndex { $0.hasPrefix("            }") },
-            "could not locate the end of the sidebar ZStack")
+        let chain = SourceGuard.modifierChain(attachedTo: "List(selection: $selection)", in: lines)
 
-        XCTAssertGreaterThan(
-            widthLine, closingBrace,
-            "navigationSplitViewColumnWidth sits INSIDE the sidebar's ZStack, on the List, so the width never reaches the column that NavigationSplitView measures — the sidebar collapses and every label truncates. It must be applied to the ZStack itself, after its closing brace. Isolated by rendering the same List with and without the ZStack: labels are whole without it and clipped with it, at the identical 216pt ideal.")
+        XCTAssertTrue(
+            chain.contains { $0.hasPrefix(".navigationSplitViewColumnWidth(min:") },
+            "The sidebar List is the column root now that the glass ZStack is gone; the width must be chained on it directly. Under the old ZStack the same modifier on the inner List never reached the column NavigationSplitView measures, which collapsed the sidebar. Its own modifier chain: \(chain)")
+        XCTAssertFalse(
+            try SourceGuard.text("LibrarySidebarView.swift").contains("ZStack"),
+            "reintroducing a container around the sidebar List silently changes the receiver of its column width")
     }
 
     func testAllMeetingsCountsEverything() {
         let meetings = [meeting("a"), meeting("b"), meeting("c")]
 
-        let all = LibrarySidebar.sections(for: meetings, enrolledSpeakers: [])
+        let all = LibrarySidebar.sections(for: meetings)
             .flatMap(\.items)
             .first { $0.filter == .all }
 
@@ -93,7 +84,7 @@ final class LibrarySidebarTests: XCTestCase {
     func testNotIndexedCountsMeetingsSearchWouldSilentlySkip() {
         let meetings = [meeting("with"), meeting("without", summary: false)]
 
-        let notIndexed = LibrarySidebar.sections(for: meetings, enrolledSpeakers: [])
+        let notIndexed = LibrarySidebar.sections(for: meetings)
             .flatMap(\.items)
             .first { $0.filter == .notIndexed }
 
@@ -105,26 +96,41 @@ final class LibrarySidebarTests: XCTestCase {
     func testUnanchoredCountsMeetingsWithClaimsLackingEvidence() {
         let meetings = [meeting("clean"), meeting("suspect", unanchored: 2)]
 
-        let unanchored = LibrarySidebar.sections(for: meetings, enrolledSpeakers: [])
+        let unanchored = LibrarySidebar.sections(for: meetings)
             .flatMap(\.items)
             .first { $0.filter == .unanchored }
 
         XCTAssertEqual(unanchored?.count, 1)
     }
 
-    func testEnrolledSpeakersBecomeTheirOwnSection() {
-        let sections = LibrarySidebar.sections(for: [], enrolledSpeakers: ["Sam", "Idris"])
+    func testNoPersonIsListedAsAFilterWhileNoFilterByVoiceExists() {
+        let sections = LibrarySidebar.sections(for: [])
 
-        XCTAssertEqual(sections.count, 2)
-        XCTAssertEqual(sections[1].items.compactMap(\.speakerName), ["Sam", "Idris"])
+        XCTAssertEqual(sections.map(\.id), ["library"], "the Personnes section held one selectable row that did nothing; naming a voice lives in the inspector")
+        XCTAssertTrue(
+            sections.flatMap(\.items).compactMap(\.speakerName).isEmpty,
+            "a row named after a person that selects every meeting is a filter that does nothing: LibraryFilter.speaker returns the whole list")
+        XCTAssertEqual(
+            LibraryFilter.speaker("Sam").apply(to: [meeting("a"), meeting("b")]).count, 2,
+            "this is why the rows are hidden: the day the filter really narrows, list them again and delete this assertion")
     }
 
-    func testEnrollActionIsAlwaysOfferedEvenWithNoVoicesYet() {
-        let sections = LibrarySidebar.sections(for: [], enrolledSpeakers: [])
+    func testTheSidebarTakesOnlyTheMeetingsSoNothingReadsTheEnrolmentStoreOnEveryRedraw() throws {
+        XCTAssertFalse(try SourceGuard.text("LibraryWindow.swift").contains("enrolledSpeakers"))
+        XCTAssertFalse(try SourceGuard.text("LibrarySidebar.swift").contains("enrolledSpeakers"))
+    }
 
-        let hasEnroll = sections.flatMap(\.items).contains { $0.filter == .enroll }
+    func testNoSidebarRowIsSelectableWithoutDoingAnything() {
+        let titles = LibrarySidebar.sections(for: []).flatMap(\.items).map(\.title)
 
-        XCTAssertTrue(hasEnroll, "Enrolling the first voice must be reachable from an empty library")
+        XCTAssertFalse(titles.contains("Enrôler…"), "a selectable row that returns the whole list is a button wired to nothing")
+    }
+
+    func testTheFourLibraryFiltersKeepTheirOrder() {
+        let items = LibrarySidebar.sections(for: [])[0].items
+
+        XCTAssertEqual(items.map(\.filter), [.all, .withActions, .unanchored, .notIndexed])
+        XCTAssertEqual(items.map(\.title), ["Toutes les réunions", "Avec actions", "Non ancrées", "Non indexées"])
     }
 
     func testFilteringByNotIndexedReturnsOnlyThoseMeetings() {
@@ -145,25 +151,16 @@ final class LibrarySidebarTests: XCTestCase {
     }
 
     func testBadgeForSpeakerItemIsNil() {
-        let sections = LibrarySidebar.sections(for: [], enrolledSpeakers: ["Sam"])
-        let speakerItem = sections.flatMap(\.items).first { $0.speakerName == "Sam" }!
+        let speakerItem = LibrarySidebarItem(
+            id: "speaker-Sam", title: "Sam", filter: .speaker("Sam"), count: nil, hasUnknowns: false, children: [])
 
         let badge = BadgeText.badgeText(for: speakerItem)
 
         XCTAssertNil(badge, "Speaker items have no count and must show no badge")
     }
 
-    func testBadgeForEnrollItemIsNil() {
-        let sections = LibrarySidebar.sections(for: [], enrolledSpeakers: [])
-        let enrollItem = sections.flatMap(\.items).first { $0.filter == .enroll }!
-
-        let badge = BadgeText.badgeText(for: enrollItem)
-
-        XCTAssertNil(badge, "Enroll action has no count and must show no badge")
-    }
-
     func testBadgeForZeroCountShowsZero() {
-        let sections = LibrarySidebar.sections(for: [], enrolledSpeakers: [])
+        let sections = LibrarySidebar.sections(for: [])
         let allItem = sections.flatMap(\.items).first { $0.filter == .all }!
 
         let badge = BadgeText.badgeText(for: allItem)
@@ -173,7 +170,7 @@ final class LibrarySidebarTests: XCTestCase {
 
     func testBadgeForPositiveCountShowsNumber() {
         let meetings = [meeting("one"), meeting("two"), meeting("three")]
-        let sections = LibrarySidebar.sections(for: meetings, enrolledSpeakers: [])
+        let sections = LibrarySidebar.sections(for: meetings)
         let allItem = sections.flatMap(\.items).first { $0.filter == .all }!
 
         let badge = BadgeText.badgeText(for: allItem)

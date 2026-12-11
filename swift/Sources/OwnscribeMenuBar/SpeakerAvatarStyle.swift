@@ -1,35 +1,32 @@
 import SwiftUI
 
 enum SpeakerAvatarStyle {
-    static func color(for speaker: String) -> Color {
-        switch speaker {
-        case "Owner": return .green
-        case "Unknown": return .secondary
-        default:
-            if let index = diarizationIndex(in: speaker) {
-                return palette[index % palette.count]
-            }
-            return hashColor(for: speaker)
-        }
-    }
+    static let tintOpacity: CGFloat = 0.17
 
-    private static let palette: [Color] = [.blue, .purple, .orange, .pink, .indigo, .teal, .cyan]
+    static let palette: [AppColorToken] = [
+        AppColorToken(palette: DynamicColor.Palette(light: 0x2F7BE0, dark: 0x5A9CF5)),
+        AppColorToken(palette: DynamicColor.Palette(light: 0xC8346F, dark: 0xEE6A9E)),
+        AppColorToken(palette: DynamicColor.Palette(light: 0x057688, dark: 0x4CA7B9)),
+        AppColorToken(palette: DynamicColor.Palette(light: 0xC564AA, dark: 0xFC96DE)),
+        AppColorToken(palette: DynamicColor.Palette(light: 0x803668, dark: 0xB7679A)),
+        AppColorToken(palette: DynamicColor.Palette(light: 0x089AC3, dark: 0x58CEF8)),
+    ]
 
-    private static func diarizationIndex(in speaker: String) -> Int? {
-        guard speaker.hasPrefix("SPEAKER_"),
-              let index = Int(speaker.dropFirst("SPEAKER_".count)),
-              index >= 0
-        else { return nil }
-        return index
+    static let owner = AppColorToken(palette: DynamicColor.Palette(light: 0x55555B, dark: 0xC4C4CA))
+    static let unidentified = AppColorToken(palette: DynamicColor.Palette(light: 0x6E6E73, dark: 0x98989F))
+
+    static func tint(of fill: AppColorToken) -> AppColorToken {
+        AppColorToken(nsColor: DynamicColor.wash(of: fill.nsColor, alpha: tintOpacity))
     }
 
     static func displayLabel(for speaker: String) -> String {
-        if speaker == "Unknown" { return "?" }
-        if speaker.hasPrefix("SPEAKER_"), let suffix = speaker.split(separator: "_").last {
-            return String(suffix)
+        switch SpeakerKind.classify(speaker) {
+        case .unknown: return "?"
+        case .unnamedVoice(let number), .legacyUnnamedVoice(let number): return String(number)
+        case .owner, .named: break
         }
 
-        let initials = speaker
+        let initials = SpeakerDisplay.name(for: speaker)
             .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
             .prefix(2)
             .compactMap { $0.first }
@@ -38,18 +35,28 @@ enum SpeakerAvatarStyle {
 
         return initials.isEmpty ? "?" : initials
     }
+}
 
-    private static func hashColor(for name: String) -> Color {
-        let hash = fnv1aHash(name)
-        return palette[Int(hash % UInt32(palette.count))]
+struct SpeakerPalette: Equatable {
+    private let slots: [String: Int]
+
+    init(speakers: [String]) {
+        var slots: [String: Int] = [:]
+        for speaker in speakers where speaker != "Owner" && speaker != "Unknown" && slots[speaker] == nil {
+            slots[speaker] = slots.count % SpeakerAvatarStyle.palette.count
+        }
+        self.slots = slots
     }
 
-    private static func fnv1aHash(_ string: String) -> UInt32 {
-        var hash: UInt32 = 2166136261
-        for scalar in string.unicodeScalars {
-            hash ^= UInt32(scalar.value)
-            hash = hash &* 16777619
+    func fill(for speaker: String) -> AppColorToken {
+        switch speaker {
+        case "Owner": return SpeakerAvatarStyle.owner
+        case "Unknown": return SpeakerAvatarStyle.unidentified
+        default: return slots[speaker].map { SpeakerAvatarStyle.palette[$0] } ?? SpeakerAvatarStyle.unidentified
         }
-        return hash
+    }
+
+    func tint(for speaker: String) -> AppColorToken {
+        SpeakerAvatarStyle.tint(of: fill(for: speaker))
     }
 }

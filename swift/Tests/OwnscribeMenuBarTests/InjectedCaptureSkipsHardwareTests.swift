@@ -36,6 +36,7 @@ final class InjectedCaptureSkipsHardwareTests: XCTestCase {
             probes += 1
             return false
         }
+        controller.missingPermission = { _ in nil }
         controller.enableMic = false
 
         let outputPath = FileManager.default.temporaryDirectory
@@ -74,7 +75,7 @@ final class PermissionErrorNamesTheMissingOneTests: XCTestCase {
     private func controllerDenying(_ missing: RecordingController.RecordingError?) -> RecordingController {
         let controller = RecordingController()
         controller.systemPermissionCheck = { _ in false }
-        controller.missingPermission = { missing }
+        controller.missingPermission = { _ in missing }
         return controller
     }
 
@@ -120,6 +121,64 @@ final class PermissionErrorNamesTheMissingOneTests: XCTestCase {
             XCTAssertEqual(error, .permissionDenied, "no attribution must never become a pass")
         } catch {
             XCTFail("unexpected error: \(error)")
+        }
+    }
+}
+
+final class PermissionAttributionTests: XCTestCase {
+    private typealias Error = RecordingController.RecordingError
+
+    func testAMissingScreenCapturePermissionIsAttributedToSystemAudio() {
+        XCTAssertEqual(
+            RecordingController.attributedPermissionDenial(needsMic: true, hasScreenCaptureAccess: false, hasMicrophoneAccess: true),
+            Error.systemAudioPermissionDenied)
+    }
+
+    func testAMissingMicrophonePermissionIsAttributedToTheMicrophoneWhenTheMicIsWanted() {
+        XCTAssertEqual(
+            RecordingController.attributedPermissionDenial(needsMic: true, hasScreenCaptureAccess: true, hasMicrophoneAccess: false),
+            Error.microphonePermissionDenied)
+    }
+
+    func testAMissingMicrophonePermissionIsNotBlamedWhenTheMicIsOff() {
+        XCTAssertNil(
+            RecordingController.attributedPermissionDenial(needsMic: false, hasScreenCaptureAccess: true, hasMicrophoneAccess: false),
+            "the user turned the microphone off, so telling them to enable it sends them to a setting that is not the cause")
+    }
+
+    func testSystemAudioIsNamedFirstWhenBothPermissionsAreMissing() {
+        XCTAssertEqual(
+            RecordingController.attributedPermissionDenial(needsMic: true, hasScreenCaptureAccess: false, hasMicrophoneAccess: false),
+            Error.systemAudioPermissionDenied)
+    }
+
+    func testNothingIsBlamedWhenEverythingIsGranted() {
+        XCTAssertNil(
+            RecordingController.attributedPermissionDenial(needsMic: true, hasScreenCaptureAccess: true, hasMicrophoneAccess: true))
+    }
+
+    @MainActor
+    func testTheDefaultAttributionNeverBlamesTheMicrophoneWhenTheMicIsOff() {
+        XCTAssertNotEqual(
+            RecordingController().missingPermission(false), Error.microphonePermissionDenied,
+            "whatever this machine has granted, a recording without the microphone cannot fail because of it")
+    }
+
+    @MainActor
+    func testTheControllerAsksTheAttributionAboutItsOwnMicSetting() async {
+        for micEnabled in [false, true] {
+            let controller = RecordingController()
+            var asked: [Bool] = []
+            controller.systemPermissionCheck = { _ in false }
+            controller.missingPermission = { needsMic in
+                asked.append(needsMic)
+                return nil
+            }
+            controller.enableMic = micEnabled
+
+            _ = try? await controller.start(outputPath: "/tmp/never-written-\(UUID().uuidString).wav")
+
+            XCTAssertEqual(asked, [micEnabled], "the attribution must see the same mic setting the permission check saw")
         }
     }
 }

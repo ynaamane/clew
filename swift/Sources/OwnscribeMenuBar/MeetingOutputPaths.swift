@@ -36,6 +36,11 @@ public struct MeetingOutputPaths {
     public func createDirectory(fileManager: FileManager = .default) throws {
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
     }
+
+    public func removeDirectoryIfEmpty(fileManager: FileManager = .default) {
+        guard let contents = try? fileManager.contentsOfDirectory(atPath: directory.path), contents.isEmpty else { return }
+        try? fileManager.removeItem(at: directory)
+    }
 }
 
 public struct RecordingTempPaths {

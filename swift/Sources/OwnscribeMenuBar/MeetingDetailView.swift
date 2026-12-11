@@ -1,70 +1,132 @@
 import SwiftUI
 
-struct MeetingDetailView: View {
+struct MeetingDetailView<TopInset: View>: View {
     let meeting: MeetingSummary
+    @Binding var inspectorPresented: Bool
+    @ViewBuilder let topInset: () -> TopInset
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var transcript: TranscriptDocument?
+    @State private var transcriptionEngine: TranscriptionEngineInfo?
     @State private var envelope: EnvelopeDocument?
     @State private var keyPointsWithAnchors: [KeyPointWithAnchors]?
+    @State private var lanes: [SpeakerLane] = []
+    @State private var palette = SpeakerPalette(speakers: [])
     @State private var showBackchannel = false
     @State private var highlightedUtteranceID: UUID?
+    @State private var focus = LineFocusModel()
+    @State private var identifierConfirmation = CopyConfirmationState<MeetingSummary.ID>()
+    @State private var lineConfirmation = CopyConfirmationState<UUID>()
+
+    private var identifierCopied: Bool { identifierConfirmation.isConfirmed(meeting.id) }
+    private var copiedReferenceLineID: UUID? { lineConfirmation.target }
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    header
-                    if let anchoringSummary {
-                        anchoringCallout(anchoringSummary)
-                    }
-                    if let envelope {
-                        EnvelopeStrip(buckets: envelope.buckets)
-                            .padding(.horizontal, 26)
-                            .padding(.bottom, 14)
-                            .accessibilityIdentifier("meeting.envelope")
-                    }
-                    transcriptBody
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                readingColumn
+                    .frame(maxWidth: ReadingMeasure.columnWidth)
+                    .padding(.horizontal, ReadingMeasure.pageMargin)
+                    .padding(.top, 20)
+                    .padding(.bottom, 32)
+                    .frame(maxWidth: .infinity)
             }
             .background(.background)
+            .safeAreaInset(edge: .top, spacing: 0) { topInset() }
             .accessibilityIdentifier("meeting.transcript")
-            .inspector(isPresented: .constant(true)) {
+            .inspector(isPresented: $inspectorPresented) {
                 MeetingInspector(
                     meeting: meeting,
                     transcript: transcript,
                     onScrollToAnchor: { chip in scrollToAnchor(chip, using: proxy) }
                 )
-                .inspectorColumnWidth(min: 240, ideal: 286, max: 360)
+                .inspectorColumnWidth(min: LibraryLayout.inspector.min, ideal: LibraryLayout.inspector.ideal, max: LibraryLayout.inspector.max)
             }
         }
         .navigationTitle(meeting.displayTitle)
-        .task(id: meeting.id) {
+        .task(id: identifierConfirmation) {
+            guard identifierCopied else { return }
+            guard await CopyConfirmation.hold() else { return }
+            identifierConfirmation.clear()
+        }
+        .task(id: lineConfirmation) {
+            guard copiedReferenceLineID != nil else { return }
+            guard await CopyConfirmation.hold() else { return }
+            lineConfirmation.clear()
+        }
+        .task(id: meeting) {
+            identifierConfirmation.clear()
+            lineConfirmation.clear()
             let assets = loadMeetingAssets(from: meeting)
             transcript = assets.transcript
+            palette = SpeakerPalette(speakers: assets.transcript?.speakers ?? [])
+            lanes = assets.transcript.map { SpeakerOnsetLanes.derive(utterances: $0.utterances, duration: $0.duration) } ?? []
+            transcriptionEngine = TranscriptionEngineInfo.load(from: meeting.directory)
             envelope = assets.envelope
             keyPointsWithAnchors = MeetingInspectorState.loadKeyPointsWithAnchors(from: meeting.directory)
         }
+    }
+
+    private var readingColumn: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            MeetingHeaderView(
+                title: meeting.displayTitle,
+                facts: factsLine,
+                languageHelp: MeetingFactsLine.languageHelp(transcript?.language ?? ""),
+                engineText: transcriptionEngine?.displayText,
+                identifier: MeetingReference.identifier(for: meeting.directory),
+                isIdentifierCopied: identifierCopied,
+                onCopyIdentifier: copyIdentifier
+            )
+            if let envelope {
+                EnvelopeStrip(
+                    buckets: envelope.buckets,
+                    lanes: lanes,
+                    palette: palette,
+                    duration: axisDuration,
+                    markerSources: EnvelopeMarkerSources(
+                        copied: copiedReferenceLineID, highlighted: highlightedUtteranceID,
+                        utterances: transcript?.utterances ?? []),
+                    focus: focus
+                )
+                .padding(.top, 16)
+                .accessibilityIdentifier("meeting.envelope")
+            }
+            if let anchoringSummary {
+                AnchoringBand(content: AnchoringBandText.content(for: anchoringSummary))
+                    .padding(.top, 12)
+            }
+            if let foldLabel = backchannelFoldLabel {
+                BackchannelFoldRow(
+                    presentation: FoldPresentation.make(label: foldLabel, expanded: showBackchannel),
+                    toggle: { showBackchannel.toggle() }
+                )
+                .padding(.top, 8)
+            }
+            transcriptBody
+                .padding(.top, 16)
+        }
+    }
+
+    private var factsLine: String {
+        MeetingFactsLine.text(
+            start: meeting.startDate(),
+            duration: transcript?.duration,
+            speakerCount: transcript?.voiceCount,
+            calendar: .current)
+    }
+
+    private var axisDuration: TimeInterval {
+        guard let transcript else { return 0 }
+        return transcript.duration > 0 ? transcript.duration : (transcript.utterances.map(\.start).max() ?? 0)
     }
 
     private var anchoringSummary: AnchoringSummary? {
         AnchoringSummaryCalculator.summary(for: keyPointsWithAnchors ?? [])
     }
 
-    private func anchoringCallout(_ summary: AnchoringSummary) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 9) {
-            Image(systemName: "flag.fill")
-                .font(.caption)
-                .foregroundStyle(.orange)
-            Text(AnchoringCalloutText.text(for: summary))
-                .font(.callout)
-        }
-        .padding(EdgeInsets(top: 9, leading: 11, bottom: 9, trailing: 11))
-        .background(Color.orange.opacity(0.14))
-        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-        .padding(.horizontal, 26)
-        .padding(.bottom, 8)
-        .accessibilityIdentifier("meeting.anchoringCallout")
+    private func copyIdentifier() {
+        if MeetingReference.copyIdentifier(of: meeting.directory) { identifierConfirmation.confirm(meeting.id) }
     }
 
     private func scrollToAnchor(_ chip: AnchorEvidenceChip, using proxy: ScrollViewProxy) {
@@ -78,53 +140,44 @@ struct MeetingDetailView: View {
         highlightedUtteranceID = target.utteranceID
 
         guard target.revealsBackchannel else {
-            withAnimation { proxy.scrollTo(target.utteranceID, anchor: .center) }
+            scroll(to: target.utteranceID, using: proxy)
             return
         }
 
         showBackchannel = true
         DispatchQueue.main.async {
-            withAnimation { proxy.scrollTo(target.utteranceID, anchor: .center) }
+            scroll(to: target.utteranceID, using: proxy)
         }
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(meeting.displayTitle)
-                .font(.title3.weight(.bold))
-            Text(headerDetail)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+    private func scroll(to id: UUID, using proxy: ScrollViewProxy) {
+        if reduceMotion {
+            proxy.scrollTo(id, anchor: .center)
+        } else {
+            withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(id, anchor: .center) }
         }
-        .padding(EdgeInsets(top: 22, leading: 26, bottom: 14, trailing: 26))
-    }
-
-    private var headerDetail: String {
-        MeetingHeaderDetail.text(
-            date: meeting.displayDate,
-            duration: transcript?.duration,
-            language: transcript?.language ?? "",
-            speakerCount: transcript?.speakers.count
-        )
     }
 
     @ViewBuilder
     private var transcriptBody: some View {
         if let transcript, !transcript.utterances.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                if let foldLabel = backchannelFoldLabel {
-                    backchannelFoldPill(foldLabel)
-                }
+            VStack(alignment: .leading, spacing: 16) {
                 ForEach(TranscriptTurnGrouping.turns(from: visibleUtterances)) { turn in
-                    TurnView(turn: turn, highlightedUtteranceID: highlightedUtteranceID)
+                    TranscriptTurnView(
+                        turn: turn,
+                        meetingDirectory: meeting.directory,
+                        highlightedUtteranceID: highlightedUtteranceID,
+                        copiedReferenceLineID: copiedReferenceLineID,
+                        palette: palette,
+                        focus: focus,
+                        onReferenceCopied: { lineConfirmation.confirm($0) }
+                    )
                 }
             }
-            .padding(EdgeInsets(top: 4, leading: 26, bottom: 30, trailing: 26))
         } else {
-            Text(meeting.hasTranscript ? "Transcript illisible." : "Pas encore de transcript pour cette réunion.")
+            Text(meeting.hasTranscript ? "Transcription illisible." : "Pas encore de transcription pour cette réunion.")
                 .font(.callout)
-                .foregroundStyle(.secondary)
-                .padding(26)
+                .foregroundStyle(AppSurface.secondaryText.color)
         }
     }
 
@@ -133,75 +186,8 @@ struct MeetingDetailView: View {
         return BackchannelFoldSummary.label(for: transcript.utterances)
     }
 
-    private func backchannelFoldPill(_ label: BackchannelFoldLabel) -> some View {
-        Button {
-            showBackchannel.toggle()
-        } label: {
-            Text((showBackchannel ? "▾ " : "▸ ") + BackchannelFoldSummary.text(for: label))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 5)
-                .background(Color.secondary.opacity(0.09))
-                .clipShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("meeting.backchannelToggle")
-    }
-
     private var visibleUtterances: [Utterance] {
         guard let transcript else { return [] }
         return showBackchannel ? transcript.utterances : transcript.utterances.filter { !$0.isBackchannel }
-    }
-}
-
-private struct TurnView: View {
-    let turn: TranscriptTurn
-    let highlightedUtteranceID: UUID?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                speakerAvatar
-                Text(turn.speaker)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(SpeakerAvatarStyle.color(for: turn.speaker))
-                Text(turn.firstTimecode)
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.tertiary)
-            }
-            ForEach(turn.utterances) { utterance in
-                HStack(alignment: .firstTextBaseline, spacing: 9) {
-                    Text(utterance.timecode)
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.tertiary)
-                        .frame(width: 40, alignment: .leading)
-                    Text(utterance.text)
-                        .font(.body)
-                        .textSelection(.enabled)
-                }
-                .padding(.vertical, 1)
-                .padding(.horizontal, 4)
-                .background(
-                    LineHighlightDecision.isHighlighted(lineID: utterance.id, highlightedID: highlightedUtteranceID)
-                        ? Color.accentColor.opacity(0.12)
-                        : Color.clear
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                .id(utterance.id)
-            }
-        }
-        .padding(.top, 6)
-    }
-
-    private var speakerAvatar: some View {
-        ZStack {
-            Circle()
-                .fill(SpeakerAvatarStyle.color(for: turn.speaker))
-                .frame(width: 18, height: 18)
-            Text(SpeakerAvatarStyle.displayLabel(for: turn.speaker))
-                .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(.white)
-        }
     }
 }

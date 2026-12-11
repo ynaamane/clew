@@ -41,7 +41,7 @@ final class SummaryDocumentTests: XCTestCase {
 
         ## Action Items
         - Sam checks the JWT bug tomorrow.
-        - Yanis sends the PPTX.
+        - Alice sends the PPTX.
         """)
 
         XCTAssertEqual(doc.actionItems.count, 2)

@@ -6,8 +6,18 @@ public final class UrlOpenHandler: NSObject {
     public static let shared = UrlOpenHandler()
 
     public var openScene: ((String) -> Void)?
+    public var openMeeting: ((String) -> Void)?
 
     private var installed = false
+    private var pendingRoute: (scene: String, meetingID: String?)?
+
+    public func register(openScene: @escaping (String) -> Void, openMeeting: @escaping (String) -> Void) {
+        self.openScene = openScene
+        self.openMeeting = openMeeting
+        guard let route = pendingRoute else { return }
+        pendingRoute = nil
+        dispatch(scene: route.scene, meetingID: route.meetingID)
+    }
 
     public func install() {
         guard !installed else { return }
@@ -29,12 +39,21 @@ public final class UrlOpenHandler: NSObject {
 
     func handle(_ url: URL) {
         guard let scene = WindowOpenRoute.scene(for: url) else { return }
-        AppLogger.recording.info("Opening scene from URL: \(scene, privacy: .public)")
+        let meetingID = WindowOpenRoute.meetingID(for: url)
 
-        guard let openScene else {
-            AppLogger.recording.error("URL route reached before any scene opener was registered")
+        guard openScene != nil else {
+            AppLogger.recording.info("URL route reached before any scene opener was registered, kept for the registration")
+            pendingRoute = (scene, meetingID)
             return
         }
-        openScene(scene)
+        AppLogger.recording.info("Opening scene from URL: \(scene, privacy: .public)")
+        dispatch(scene: scene, meetingID: meetingID)
+    }
+
+    private func dispatch(scene: String, meetingID: String?) {
+        if let meetingID {
+            openMeeting?(meetingID)
+        }
+        openScene?(scene)
     }
 }

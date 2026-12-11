@@ -5,134 +5,82 @@ struct MenuBarContentView: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            muteSection
-            Divider()
-            recordingSection
-            Divider()
-            recentMeetingsSection
-            Divider()
+        VStack(alignment: .leading, spacing: 0) {
+            PopoverRecordZone()
+            zoneDivider
+            PopoverMicZone()
+            zoneDivider
+            PopoverRecentsZone()
+            zoneDivider
+            footer
+        }
+        .padding(PopoverLayout.padding)
+        .frame(width: PopoverLayout.width)
+        .task {
+            appState.refreshRecentMeetings()
+            appState.refreshMuteStateFromHardware()
+        }
+    }
+
+    private var zoneDivider: some View {
+        Divider()
+            .padding(.vertical, PopoverLayout.padding)
+            .padding(.horizontal, -PopoverLayout.padding)
+    }
+
+    private var footer: some View {
+        VStack(alignment: .leading, spacing: 0) {
             Button("Ouvrir Clew") {
                 openWindow(id: LibraryWindow.sceneID)
                 NSApplication.shared.activate(ignoringOtherApps: true)
             }
+            .buttonStyle(PopoverFooterStyle(shortcut: "⌘0"))
             .keyboardShortcut("0", modifiers: .command)
 
             SettingsLink {
-                Text("Settings…")
+                Text("Réglages…")
             }
-            Button("Quit Clew") {
-                appState.restoreUnmutedOnQuit()
-                NSApplication.shared.terminate(nil)
+            .buttonStyle(PopoverFooterStyle(shortcut: nil))
+
+            Button("Quitter Clew") {
+                appState.quitApplication()
             }
-        }
-        .padding(12)
-        .frame(width: 280)
-        .task {
-            appState.refreshRecentMeetings()
+            .buttonStyle(PopoverFooterStyle(shortcut: nil))
         }
     }
+}
 
-    @ViewBuilder
-    private var muteSection: some View {
-        Button {
-            appState.toggleMasterMute()
-        } label: {
-            Label(muteButtonTitle, systemImage: appState.muteIndicator.symbolName)
-        }
-        .font(.headline)
-        .tint(muteTint)
+private struct PopoverFooterStyle: ButtonStyle {
+    let shortcut: String?
 
-        if appState.muteIndicator == .mutedUnverified {
-            Text("Recording only — the call may still hear you")
-                .font(.caption)
-                .foregroundStyle(.orange)
-        }
-
-        if let warning = appState.muteWarning {
-            Text(warning)
-                .font(.caption)
-                .foregroundStyle(.orange)
-        }
+    func makeBody(configuration: Configuration) -> some View {
+        PopoverFooterRow(label: configuration.label, isPressed: configuration.isPressed, shortcut: shortcut)
     }
+}
 
-    @ViewBuilder
-    private var recordingSection: some View {
-        switch appState.phase {
-        case .idle, .done, .failed:
-            Button(startButtonTitle) {
-                Task { await appState.toggleRecording() }
-            }
-            if case .failed(let message) = appState.phase {
-                Text(message)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-            }
-        case .recording(let startedAt):
-            Button("Stop Recording") {
-                Task { await appState.toggleRecording() }
-            }
-            Text("Recording since \(startedAt.formatted(date: .omitted, time: .standard))")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        case .processing(let step, let fraction, let detail):
-            Button(startButtonTitle) {
-                Task { await appState.toggleRecording() }
-            }
-            HStack {
-                ProgressView(value: fraction)
-                Text(detail ?? step)
-                    .font(.caption)
+private struct PopoverFooterRow<Label: View>: View {
+    let label: Label
+    let isPressed: Bool
+    let shortcut: String?
+    @State private var isHovering = false
+
+    var body: some View {
+        HStack {
+            label
+                .foregroundStyle(.primary)
+            Spacer(minLength: 8)
+            if let shortcut {
+                Text(shortcut)
+                    .foregroundStyle(AppSurface.secondaryText.color)
             }
         }
-    }
-
-    private var muteButtonTitle: String {
-        switch appState.muteIndicator {
-        case .notMuted: return "Mute (\u{2318}\u{21E7}M)"
-        case .mutedVerified: return "Unmute (\u{2318}\u{21E7}M)"
-        case .mutedUnverified: return "Mute not confirmed (\u{2318}\u{21E7}M)"
-        }
-    }
-
-    private var muteTint: Color {
-        switch appState.muteIndicator {
-        case .notMuted: return .primary
-        case .mutedVerified: return .red
-        case .mutedUnverified: return .orange
-        }
-    }
-
-    private var startButtonTitle: String {
-        if case .done = appState.phase { return "Start Recording (last meeting saved)" }
-        if case .processing = appState.phase { return "Start Next Recording" }
-        return "Start Recording"
-    }
-
-    @ViewBuilder
-    private var recentMeetingsSection: some View {
-        if appState.recentMeetings.isEmpty {
-            Text("No meetings yet")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        } else {
-            ForEach(appState.recentMeetings.prefix(5)) { meeting in
-                Button {
-                    NSWorkspace.shared.open(meeting.directory)
-                } label: {
-                    HStack {
-                        Text(meeting.directory.lastPathComponent)
-                            .lineLimit(1)
-                        Spacer()
-                        if !meeting.hasSummary {
-                            Text("no summary")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-            }
-        }
+        .font(.body)
+        .padding(.horizontal, PopoverLayout.rowInset)
+        .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+        .background(
+            isHovering || isPressed ? AppSurface.quaternaryFill.color : Color.clear,
+            in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .onHover { isHovering = $0 }
     }
 }

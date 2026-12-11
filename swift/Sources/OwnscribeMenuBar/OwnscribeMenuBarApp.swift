@@ -4,6 +4,7 @@ import SwiftUI
 struct OwnscribeMenuBarApp: App {
     @State private var appState = AppState()
     @Environment(\.openWindow) private var openWindow
+    @AppStorage(LibraryDefaults.inspectorPresentedKey) private var inspectorPresented = false
 
     init() {
         NSApplication.shared.setActivationPolicy(.accessory)
@@ -20,24 +21,41 @@ struct OwnscribeMenuBarApp: App {
                 .onAppear { WindowActivationPolicy.shared.windowDidOpen() }
                 .onDisappear { WindowActivationPolicy.shared.windowDidClose() }
         }
-        .defaultSize(width: 1080, height: 660)
+        .defaultSize(width: LibraryLayout.defaultWindow.width, height: LibraryLayout.defaultWindow.height)
+        .windowResizability(.contentMinSize)
         .commands {
             CommandGroup(after: .appInfo) {
                 Button("Ouvrir Clew") { showLibrary() }
                     .keyboardShortcut("0", modifiers: .command)
             }
+            CommandGroup(after: .sidebar) {
+                Button(inspectorPresented ? "Masquer l’inspecteur" : "Afficher l’inspecteur") {
+                    inspectorPresented.toggle()
+                }
+                .keyboardShortcut("0", modifiers: [.option, .command])
+            }
+            LibraryCommands(appState: appState)
         }
 
-        MenuBarExtra("Clew", systemImage: appState.muteIndicator.symbolName) {
+        MenuBarExtra {
             MenuBarContentView()
                 .environment(appState)
-                .task { UrlOpenHandler.shared.openScene = { _ in showLibrary() } }
+                .task { registerUrlOpeners() }
+        } label: {
+            MenuBarStatusLabel(appState: appState)
+                .task { registerUrlOpeners() }
         }
         .menuBarExtraStyle(.window)
 
         Settings {
             SettingsView()
         }
+    }
+
+    private func registerUrlOpeners() {
+        UrlOpenHandler.shared.register(
+            openScene: { _ in showLibrary() },
+            openMeeting: { folderName in appState.requestMeeting(folderName: folderName) })
     }
 
     private func showLibrary() {

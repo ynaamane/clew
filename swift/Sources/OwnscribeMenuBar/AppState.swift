@@ -12,6 +12,11 @@ public final class AppState {
         case processing(step: String, fraction: Double?, detail: String? = nil)
         case done(directory: URL)
         case failed(String)
+
+        public var isRecording: Bool {
+            if case .recording = self { return true }
+            return false
+        }
     }
 
     public private(set) var phase: Phase = .idle {
@@ -21,31 +26,50 @@ public final class AppState {
             if case .failed(let message) = phase {
                 AppLogger.recording.error("Recording failed: \(message)")
             }
+            syncClock(from: oldValue)
         }
     }
     public private(set) var recentMeetings: [MeetingSummary] = []
     public private(set) var isMuted: Bool = false
-    public private(set) var muteWarning: String?
     public private(set) var muteIndicator: MuteIndicator = .notMuted
+    public private(set) var clockNow: Date = Date()
+    public private(set) var requestedMeetingFolder: String?
+    private var muteFailure: MuteFailure?
+
+    private var liveRecordingMuteState: MuteRecordingState {
+        MuteRecordingState(isLive: recordingController.isRecording, micLocallyMuted: recordingController.isLocalMicMuted)
+    }
+
+    var muteWarningContent: MuteWarning? {
+        muteFailure.map { MuteWording.warning(for: $0, recording: liveRecordingMuteState) }
+    }
+
+    public var muteWarning: String? {
+        muteWarningContent?.text
+    }
 
     var unmuteOnQuitAttempts = 3
     private var appOwnsMute = false
+    private var isStartingRecording = false
 
     private let recordingController = RecordingController()
     private let muteDevice: AudioMuteDevice
     private let hotKeyRegistration = GlobalHotKeyRegistration()
     private let terminationSignals: TerminationSignalHandlers
+    private let clock: any RecordingClockTicking
     private let homeDir: URL
     private var pipelineRunner: PipelineRunning?
 
     public init(
         homeDir: URL = HomeDirectory.resolve(),
         muteDevice: AudioMuteDevice = DefaultInputAudioMuteDevice(),
-        terminationSignals: TerminationSignalHandlers? = nil
+        terminationSignals: TerminationSignalHandlers? = nil,
+        clock: (any RecordingClockTicking)? = nil
     ) {
         self.homeDir = homeDir
         self.muteDevice = muteDevice
         self.terminationSignals = terminationSignals ?? TerminationSignalHandlers()
+        self.clock = clock ?? SystemRecordingClock()
         self.pipelineRunner = PipelineRunner.makeDefault(homeDir: homeDir)
         seedMuteStateFromHardware()
         applyConfigSettings()
@@ -102,6 +126,7 @@ public final class AppState {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.restoreUnmutedOnQuit()
+                self?.finalizeRecordingOnQuit()
             }
         }
     }
@@ -112,24 +137,40 @@ public final class AppState {
         }
     }
 
+    public func refreshMuteStateFromHardware() {
+        guard let hardwareMuted = muteDevice.readInputMute() else { return }
+        guard muteIndicator != .mutedUnverified, hardwareMuted != isMuted else { return }
+
+        AppLogger.mute.info("Mute state re-read from hardware: \(hardwareMuted)")
+        isMuted = hardwareMuted
+        muteIndicator = hardwareMuted ? .mutedVerified : .notMuted
+        if !hardwareMuted { appOwnsMute = false }
+    }
+
     public func toggleMasterMute() {
+        refreshMuteStateFromHardware()
         let requestedMuted = !isMuted
         AppLogger.mute.info("Mute toggle requested: \(requestedMuted)")
 
-        let outcome = applyMasterMute(requestedMuted, device: muteDevice) { [weak self] muted in
+        let ledger = MuteWriteLedger(muteDevice)
+        let outcome = applyMasterMute(requestedMuted, device: ledger) { [weak self] muted in
             self?.recordingController.setLocalMicMute(muted)
         }
 
         let verified = !outcome.usedLocalFallback
+        let hardwareReadback = muteDevice.readInputMute()
         AppLogger.mute.info("Mute outcome: requested=\(requestedMuted), display=\(outcome.displayMuted), verified=\(verified)")
 
-        isMuted = outcome.displayMuted
-        muteWarning = outcome.warning
-        muteIndicator = indicator(for: outcome)
-        if verified {
-            appOwnsMute = true
-            AppLogger.mute.info("App took mute ownership")
-        }
+        let refusedUnmuteOnMutedHardware = !requestedMuted && !verified && hardwareReadback == true
+        isMuted = refusedUnmuteOnMutedHardware || outcome.displayMuted
+        muteFailure = outcome.failure
+        muteIndicator = refusedUnmuteOnMutedHardware ? .mutedUnverified : indicator(for: outcome)
+        appOwnsMute = MuteOwnership.ownsMute(
+            afterRequestingMuted: requestedMuted,
+            setAccepted: ledger.lastSetAccepted,
+            hardwareReadback: hardwareReadback,
+            previouslyOwned: appOwnsMute)
+        AppLogger.mute.info("Mute ownership: appOwnsMute=\(self.appOwnsMute)")
     }
 
     private func indicator(for outcome: MasterMuteOutcome) -> MuteIndicator {
@@ -137,31 +178,87 @@ public final class AppState {
         return outcome.usedLocalFallback ? .mutedUnverified : .mutedVerified
     }
 
-    public func restoreUnmutedOnQuit() {
-        guard isMuted, appOwnsMute else {
+    private func syncClock(from previous: Phase) {
+        switch (previous.isRecording, phase.isRecording) {
+        case (false, true):
+            clockNow = Date()
+            clock.start { [weak self] date in self?.clockNow = date }
+        case (true, false):
+            clock.stop()
+        default:
+            break
+        }
+    }
+
+    public func requestMeeting(folderName: String) {
+        requestedMeetingFolder = folderName
+    }
+
+    public func consumeRequestedMeeting() {
+        requestedMeetingFolder = nil
+    }
+
+    @discardableResult
+    public func restoreUnmutedOnQuit() -> Bool {
+        guard appOwnsMute else {
             AppLogger.mute.info("restoreUnmutedOnQuit: skipped (isMuted=\(self.isMuted), appOwnsMute=\(self.appOwnsMute))")
-            return
+            return true
         }
 
         AppLogger.mute.info("restoreUnmutedOnQuit: attempting unmute with \(self.unmuteOnQuitAttempts) attempts")
 
         for attempt in 1...unmuteOnQuitAttempts {
-            let outcome = applyMasterMute(false, device: muteDevice) { [weak self] muted in
+            let outcome = applyMasterMute(false, device: MuteWriteLedger(muteDevice)) { [weak self] muted in
                 self?.recordingController.setLocalMicMute(muted)
             }
             if !outcome.usedLocalFallback {
                 isMuted = false
-                muteWarning = nil
+                muteIndicator = .notMuted
+                muteFailure = nil
+                appOwnsMute = false
                 AppLogger.mute.info("restoreUnmutedOnQuit: succeeded on attempt \(attempt)")
-                return
+                return true
             }
             AppLogger.mute.warning("restoreUnmutedOnQuit: attempt \(attempt) failed")
-            muteWarning = outcome.warning
+            muteFailure = outcome.failure
         }
 
-        let failureMessage = "[MUTE_NOT_RESTORED] Quitting with the microphone still muted system-wide — unmute it in System Settings > Sound > Input.\n"
+        let failureMessage = "[MUTE_NOT_RESTORED] \(MuteWording.notRestoredOnQuit.text)\n"
         AppLogger.mute.fault("restoreUnmutedOnQuit: FAILED after all attempts")
         FileHandle.standardError.write(Data(failureMessage.utf8))
+        return false
+    }
+
+    var presentMuteNotRestoredAlert: (MuteWarning) -> Void = { warning in
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.alertStyle = .critical
+        alert.messageText = warning.headline
+        alert.informativeText = warning.detail
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
+    }
+
+    var terminateApplication: () -> Void = { NSApplication.shared.terminate(nil) }
+
+    public func quitApplication() {
+        let unmuted = restoreUnmutedOnQuit()
+        finalizeRecordingOnQuit()
+        if !unmuted {
+            presentMuteNotRestoredAlert(MuteWording.notRestoredOnQuit)
+        }
+        terminateApplication()
+    }
+
+    func finalizeRecordingOnQuit() {
+        guard recordingController.isRecording else { return }
+        AppLogger.recording.info("Quit during a recording: stopping the captures so the files are finalized")
+        let stopped = Result { try recordingController.stop() }
+        recordingDirectory = nil
+        if case .failure(let error) = stopped {
+            AppLogger.recording.error("Recording stop on quit failed: \(String(describing: error))")
+        }
+        phase = .idle
     }
 
     public var outputDir: URL {
@@ -174,18 +271,50 @@ public final class AppState {
         pipelineRunner != nil
     }
 
+    public var audioDir: URL {
+        let configPath = homeDir.appendingPathComponent(".config/clew/config.toml")
+        let configText = try? String(contentsOf: configPath, encoding: .utf8)
+        return OwnscribeConfigReader.resolvedAudioDir(configText: configText, homeDir: homeDir)
+    }
+
+    var trashItem: MeetingTrash.TrashItem = MeetingTrash.systemTrash
+    private var recordingDirectory: URL?
+    private var pipelineDirectories: [URL] = []
+    private var inFlightRunners: [(directory: URL, runner: PipelineRunning)] = []
+    private var deferredPipelineFailure: String?
+
+    public var activeMeetingDirectory: URL? {
+        pipelineDirectories.last
+    }
+
+    private var busyMeetingDirectories: [URL] {
+        pipelineDirectories + [recordingDirectory].compactMap { $0 }
+    }
+
+    public var inFlightMeetingDirectories: [URL] {
+        busyMeetingDirectories
+    }
+
+    public func deleteMeeting(directory: URL) -> MeetingTrash.Outcome {
+        let outcome = MeetingTrash.trash(
+            directory: directory,
+            outputDir: outputDir,
+            audioDir: audioDir,
+            busyDirectories: busyMeetingDirectories,
+            trashItem: trashItem)
+        let timestamp = AppLogger.timestampPrefix(from: directory.lastPathComponent)
+        AppLogger.library.info("Delete meeting requested: directory=\(timestamp, privacy: .public), outcome=\(outcome.logKind, privacy: .public)")
+        refreshRecentMeetings()
+        return outcome
+    }
+
     public var isMicCaptureEnabled: Bool {
         get { recordingController.enableMic }
         set { recordingController.enableMic = newValue }
     }
 
     public var isRecording: Bool {
-        if case .recording = phase { return true }
-        return false
-    }
-
-    public var enrolledSpeakers: [String] {
-        EnrolledSpeakerStore.names(in: homeDir)
+        phase.isRecording
     }
 
     var systemCaptureFactory: ((String) -> SystemAudioCapturing)? {
@@ -213,7 +342,7 @@ public final class AppState {
     public func refreshRecentMeetings() {
         let meetings = RecentTranscriptsStore.recentMeetings(in: outputDir)
         AppLogger.library.info("Refreshed recent meetings: found \(meetings.count) meetings")
-        recentMeetings = meetings
+        recentMeetings = RecordingFolderExclusion.meetings(meetings, excludingRecordingAt: recordingDirectory)
     }
 
     public func refreshCliAvailability() {
@@ -238,6 +367,7 @@ public final class AppState {
     }
 
     public func toggleRecording() async {
+        guard !isStartingRecording else { return }
         switch phase {
         case .idle, .done, .failed, .processing:
             refreshCliAvailability()
@@ -248,6 +378,10 @@ public final class AppState {
     }
 
     private func startRecording() async {
+        isStartingRecording = true
+        defer { isStartingRecording = false }
+        refreshMuteStateFromHardware()
+
         let paths = MeetingOutputPaths(baseDir: outputDir)
         let micEnabled = recordingController.enableMic
         let silenceTimeout = recordingController.silenceTimeout
@@ -255,21 +389,34 @@ public final class AppState {
         let timestamp = AppLogger.timestampPrefix(from: paths.directory.lastPathComponent)
         AppLogger.recording.info("Starting recording: directory=\(timestamp, privacy: .public), micEnabled=\(micEnabled), silenceTimeout=\(silenceTimeout)s")
 
+        recordingDirectory = paths.directory
         do {
             try paths.createDirectory()
             try await recordingController.start(outputPath: paths.recordingPath.path)
+            carryAnUnverifiedMuteIntoTheNewRecording()
             phase = .recording(startedAt: Date())
         } catch {
-            phase = .failed(String(describing: error))
+            recordingDirectory = nil
+            paths.removeDirectoryIfEmpty()
+            AppLogger.recording.error("Recording start failed: \(String(describing: error))")
+            phase = .failed(FailureWording.message(for: error, context: .recordingStart))
         }
     }
 
+    private func carryAnUnverifiedMuteIntoTheNewRecording() {
+        guard muteIndicator == .mutedUnverified, muteFailure?.requestedMuted == true else { return }
+        recordingController.setLocalMicMute(true)
+    }
+
     private func stopRecordingAndProcess() async {
-        do {
-            let recordingURL = try recordingController.stop()
+        let stopped = Result { try recordingController.stop() }
+        recordingDirectory = nil
+        switch stopped {
+        case .success(let recordingURL):
             await runPipeline(on: recordingURL)
-        } catch {
-            phase = .failed(String(describing: error))
+        case .failure(let error):
+            AppLogger.recording.error("Recording stop failed: \(String(describing: error))")
+            phase = .failed(FailureWording.message(for: error, context: .recordingStop))
         }
     }
 
@@ -295,7 +442,10 @@ public final class AppState {
         guard Self.cancelDecision(for: phase) == .cancel else { return }
 
         AppLogger.pipeline.info("Cancellation requested by the user")
-        pipelineRunner?.cancel()
+        for entry in inFlightRunners {
+            entry.runner.cancel()
+        }
+        deferredPipelineFailure = nil
         phase = Self.phaseAfterCancellation()
     }
 
@@ -309,33 +459,120 @@ public final class AppState {
         return .failed(error)
     }
 
+    static func canRetranscribe(during currentPhase: Phase) -> Bool {
+        switch currentPhase {
+        case .recording, .processing: return false
+        case .idle, .done, .failed: return true
+        }
+    }
+
+    public var canRetranscribe: Bool {
+        Self.canRetranscribe(during: phase)
+    }
+
+    public func retranscribe(directory: URL, modelID: String) async {
+        guard Self.canRetranscribe(during: phase) else { return }
+        refreshCliAvailability()
+        AppLogger.pipeline.info("Retranscribe requested: model=\(modelID, privacy: .public)")
+        await runPipeline(
+            arguments: TranscriptionModelChoice.reprocessArguments(directory: directory, modelID: modelID),
+            directory: directory)
+    }
+
+    public func nameVoice(directory: URL, label: String, name: String) async {
+        guard Self.canRetranscribe(during: phase), SpeakerKind.classify(label).isNameable,
+              case .valid(let cleaned) = VoiceNaming.validate(name) else { return }
+        refreshCliAvailability()
+        AppLogger.pipeline.info("Name voice requested")
+        await runPipeline(
+            arguments: VoiceNaming.arguments(directory: directory, label: label, name: cleaned),
+            directory: directory)
+    }
+
     private func runPipeline(on recordingURL: URL) async {
+        let directory = recordingURL.deletingLastPathComponent()
+        await runPipeline(arguments: ["resume", directory.path], directory: directory)
+    }
+
+    private func runPipeline(arguments: [String], directory: URL) async {
         guard let pipelineRunner else {
-            phase = .failed(PipelineRunner.RunError.binaryNotFound.description)
+            phase = .failed(FailureWording.message(for: PipelineRunner.RunError.binaryNotFound, context: .pipeline))
             return
+        }
+        pipelineDirectories.append(directory)
+        inFlightRunners.append((directory: directory, runner: pipelineRunner))
+        defer {
+            if let index = pipelineDirectories.firstIndex(of: directory) {
+                pipelineDirectories.remove(at: index)
+            }
+            if let index = inFlightRunners.firstIndex(where: { $0.directory == directory }) {
+                inFlightRunners.remove(at: index)
+            }
         }
         phase = .processing(step: "starting", fraction: nil)
 
-        let directory = recordingURL.deletingLastPathComponent()
         let timestamp = AppLogger.timestampPrefix(from: directory.lastPathComponent)
         AppLogger.pipeline.info("Pipeline started: directory=\(timestamp, privacy: .public)")
 
         do {
-            try await pipelineRunner.run(arguments: ["resume", directory.path]) { [weak self] event in
+            try await pipelineRunner.run(arguments: arguments) { [weak self] event in
                 Task { @MainActor [weak self] in
                     self?.handle(event)
                 }
             }
-            if let nextPhase = Self.terminalPhase(after: phase, completedWith: directory) {
-                phase = nextPhase
-                refreshRecentMeetings()
-                AppLogger.pipeline.info("Pipeline completed: directory=\(timestamp, privacy: .public)")
-            }
+            AppLogger.pipeline.info("Pipeline completed: directory=\(timestamp, privacy: .public)")
+            refreshRecentMeetings()
+            settlePipelineEnd(directory: directory, failure: nil)
         } catch {
-            if let nextPhase = Self.terminalPhase(after: phase, failedWith: String(describing: error)) {
-                phase = nextPhase
-                AppLogger.pipeline.error("Pipeline failed: \(String(describing: error))")
-            }
+            AppLogger.pipeline.error("Pipeline failed: \(String(describing: error))")
+            refreshRecentMeetings()
+            settlePipelineEnd(directory: directory, failure: FailureWording.message(for: error, context: .pipeline))
+        }
+    }
+
+    struct PipelineSettlement: Equatable {
+        let phase: Phase?
+        let deferredFailure: String?
+    }
+
+    static func pipelineSettlement(
+        currentPhase: Phase,
+        directory: URL,
+        failure: String?,
+        otherPipelinesInFlight: Bool,
+        deferredFailure: String?
+    ) -> PipelineSettlement {
+        let isStillWorking: Bool
+        switch currentPhase {
+        case .processing, .recording: isStillWorking = true
+        case .idle, .done, .failed: isStillWorking = false
+        }
+
+        if otherPipelinesInFlight || currentPhase.isRecording {
+            let remembered = (failure != nil && isStillWorking) ? failure : deferredFailure
+            return PipelineSettlement(phase: nil, deferredFailure: remembered)
+        }
+
+        if let failureToShow = failure ?? deferredFailure,
+           let failed = terminalPhase(after: currentPhase, failedWith: failureToShow) {
+            return PipelineSettlement(phase: failed, deferredFailure: nil)
+        }
+        if let done = terminalPhase(after: currentPhase, completedWith: directory) {
+            return PipelineSettlement(phase: done, deferredFailure: nil)
+        }
+        return PipelineSettlement(phase: nil, deferredFailure: deferredFailure)
+    }
+
+    private func settlePipelineEnd(directory: URL, failure: String?) {
+        let settlement = Self.pipelineSettlement(
+            currentPhase: phase,
+            directory: directory,
+            failure: failure,
+            otherPipelinesInFlight: pipelineDirectories.count > 1,
+            deferredFailure: deferredPipelineFailure)
+        deferredPipelineFailure = settlement.deferredFailure
+        if let nextPhase = settlement.phase {
+            phase = nextPhase
         }
     }
 

@@ -85,6 +85,10 @@ fi
 
 MENUBAR_BIN="$INSTALL_DIR/Contents/MacOS/OwnscribeMenuBar"
 if pgrep -f "$MENUBAR_BIN" >/dev/null 2>&1; then
+  if [[ "${FORCE_QUIT:-0}" != "1" ]] && ! bash "$REPO_ROOT/scripts/live-work-guard.sh"; then
+    echo "The installed app was left running; nothing was replaced." >&2
+    exit 3
+  fi
   echo "Quitting the running instance first..."
   pkill -f "$MENUBAR_BIN" || true
   for i in {1..10}; do

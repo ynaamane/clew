@@ -4,6 +4,12 @@ public struct OwnscribeConfigWriter {
     private static let audioSectionHeader = "[audio]"
     private static let micKey = "mic"
     private static let silenceTimeoutKey = "silence_timeout"
+    private static let transcriptionSectionHeader = "[transcription]"
+    private static let diarizationSectionHeader = "[diarization]"
+    private static let enabledKey = "enabled"
+    private static let engineKey = "engine"
+    private static let modelKey = "model"
+    private static let localIDPrefix = "local:"
     private static let defaultSilenceTimeoutSeconds: TimeInterval = 300
     private static let maxSilenceTimeoutSeconds: TimeInterval = 86_400
     private static let ownerOnlyFileMode = NSNumber(value: UInt16(0o600))
@@ -16,14 +22,71 @@ public struct OwnscribeConfigWriter {
     }
 
     public static func applyingAudioSettings(_ settings: AudioSettings, to configText: String) -> String {
-        var lines = configText.components(separatedBy: "\n")
-        let assignments = [
-            (micKey, settings.mic ? "true" : "false"),
-            (silenceTimeoutKey, silenceTimeoutLiteral(settings.silenceTimeout)),
-        ]
+        applyingAssignments(
+            [
+                (micKey, settings.mic ? "true" : "false"),
+                (silenceTimeoutKey, silenceTimeoutLiteral(settings.silenceTimeout)),
+            ],
+            inSection: audioSectionHeader,
+            to: configText)
+    }
 
-        guard let sectionRange = audioSectionRange(in: lines) else {
-            return appendingAudioSection(assignments, to: lines)
+    public static func applyingDiarizationEnabled(_ enabled: Bool, to configText: String) -> String {
+        applyingAssignments([(enabledKey, enabled ? "true" : "false")], inSection: diarizationSectionHeader, to: configText)
+    }
+
+    public static func writeDiarizationEnabled(
+        _ enabled: Bool,
+        to url: URL,
+        fileManager: FileManager = .default
+    ) throws {
+        try rewriteConfig(at: url, fileManager: fileManager) { applyingDiarizationEnabled(enabled, to: $0) }
+    }
+
+    public static func readDiarizationEnabled(from url: URL) -> Bool {
+        OwnscribeConfigReader.parseDiarizationEnabled(fromTOML: try? String(contentsOf: url, encoding: .utf8))
+    }
+
+    static func localModelName(from modelID: String) -> String {
+        modelID.hasPrefix(localIDPrefix) ? String(modelID.dropFirst(localIDPrefix.count)) : modelID
+    }
+
+    public static func applyingTranscriptionModel(_ modelID: String, to configText: String) -> String {
+        let model = localModelName(from: modelID)
+        return applyingAssignments(
+            [(engineKey, quoted(model.hasPrefix("qwen3-asr-") ? "qwen_mlx" : "whisperx")),
+             (modelKey, quoted(model))],
+            inSection: transcriptionSectionHeader, to: configText)
+    }
+
+    public static func writeTranscriptionModel(
+        _ modelID: String,
+        to url: URL,
+        fileManager: FileManager = .default
+    ) throws {
+        try rewriteConfig(at: url, fileManager: fileManager) { applyingTranscriptionModel(modelID, to: $0) }
+    }
+
+    public static func readTranscriptionModel(from url: URL) -> String? {
+        let text = try? String(contentsOf: url, encoding: .utf8)
+        if OwnscribeConfigReader.parseTranscriptionValue("engine", fromTOML: text) == "qwen_mlx" {
+            return "local:" + (OwnscribeConfigReader.parseTranscriptionValue("model", fromTOML: text) ?? "qwen3-asr-0.6b")
+        }
+        if OwnscribeConfigReader.parseTranscriptionValue("engine", fromTOML: text) == "whisperx" {
+            return "local:" + (OwnscribeConfigReader.parseTranscriptionValue("model", fromTOML: text) ?? "medium")
+        }
+        return nil
+    }
+
+    private static func applyingAssignments(
+        _ assignments: [(String, String)],
+        inSection header: String,
+        to configText: String
+    ) -> String {
+        var lines = configText.components(separatedBy: "\n")
+
+        guard let sectionRange = sectionRange(header: header, in: lines) else {
+            return appendingSection(header, assignments, to: lines)
         }
 
         var missingAssignments: [(String, String)] = []
@@ -42,16 +105,28 @@ public struct OwnscribeConfigWriter {
         return lines.joined(separator: "\n")
     }
 
+    private static func quoted(_ value: String) -> String {
+        "\"" + value.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+    }
+
     public static func writeAudioSettings(
         _ settings: AudioSettings,
         to url: URL,
         fileManager: FileManager = .default
     ) throws {
+        try rewriteConfig(at: url, fileManager: fileManager) { applyingAudioSettings(settings, to: $0) }
+    }
+
+    private static func rewriteConfig(
+        at url: URL,
+        fileManager: FileManager,
+        transform: (String) -> String
+    ) throws {
         let existingText = try? String(contentsOf: url, encoding: .utf8)
         let existingMode = (try? fileManager.attributesOfItem(atPath: url.path))
             .flatMap { $0[.posixPermissions] as? NSNumber }
 
-        let updatedText = applyingAudioSettings(settings, to: existingText ?? "")
+        let updatedText = transform(existingText ?? "")
 
         let directory = url.deletingLastPathComponent()
         if !fileManager.fileExists(atPath: directory.path) {
@@ -78,9 +153,9 @@ public struct OwnscribeConfigWriter {
         return String(Int(bounded))
     }
 
-    private static func audioSectionRange(in lines: [String]) -> Range<Int>? {
+    private static func sectionRange(header: String, in lines: [String]) -> Range<Int>? {
         guard let headerIndex = lines.firstIndex(where: {
-            $0.trimmingCharacters(in: .whitespaces) == audioSectionHeader
+            $0.trimmingCharacters(in: .whitespaces) == header
         }) else {
             return nil
         }
@@ -140,7 +215,9 @@ public struct OwnscribeConfigWriter {
         character == " " || character == "\t"
     }
 
-    private static func appendingAudioSection(_ assignments: [(String, String)], to lines: [String]) -> String {
+    private static func appendingSection(
+        _ header: String, _ assignments: [(String, String)], to lines: [String]
+    ) -> String {
         var result = lines
         while let last = result.last, last.trimmingCharacters(in: .whitespaces).isEmpty {
             result.removeLast()
@@ -148,7 +225,7 @@ public struct OwnscribeConfigWriter {
         if !result.isEmpty {
             result.append("")
         }
-        result.append(audioSectionHeader)
+        result.append(header)
         result.append(contentsOf: assignments.map { "\($0.0) = \($0.1)" })
         result.append("")
         return result.joined(separator: "\n")

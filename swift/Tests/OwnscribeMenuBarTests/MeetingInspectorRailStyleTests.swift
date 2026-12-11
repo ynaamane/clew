@@ -56,33 +56,20 @@ final class MeetingInspectorRailStyleTests: XCTestCase {
         return chain
     }
 
-    func testGlassAttachesToTheContainerNotTheScrollView() throws {
+    func testTheRailIsOpaqueContentWithNoGlassAnywhereInTheFile() throws {
         let all = try lines()
 
         let scrollChain = modifierChain(attachedTo: "ScrollView {", in: all)
         XCTAssertTrue(
-            scrollChain.contains { $0.contains(".scrollContentBackground(.hidden)") },
-            "The ScrollView must hide its own opaque background, or it paints in front of the "
-                + "container's glass. Its own modifier chain: \(scrollChain)")
-        XCTAssertFalse(
-            scrollChain.contains { $0.contains(".glassEffect(") },
-            "glassEffect must not be chained directly onto the ScrollView — that clips the glass to "
-                + "the scrollable's own bounds, the exact anti-pattern that produced the sidebar's "
-                + "deformed-oval rail when glass sat on its List. Its own modifier chain: \(scrollChain)")
-
-        let containerChain = modifierChain(attachedTo: "ZStack {", in: all)
+            scrollChain.contains { $0.contains(".background(AppSurface.inspector.color)") },
+            "The inspector is content: it gets an opaque semantic background. Its own modifier chain: \(scrollChain)")
         XCTAssertTrue(
-            containerChain.contains { $0.contains(".glassEffect(") },
-            "glassEffect must be chained onto a container wrapping the ScrollView, not the "
-                + "ScrollView itself. Container's own modifier chain: \(containerChain)")
-        XCTAssertTrue(
-            containerChain.contains { $0.contains(".glassEffect(") && $0.contains("in:") },
-            "The container's glassEffect must pass an explicit shape (glassEffect(_:in:)) — the bare "
-                + ".glassEffect() defaults to DefaultGlassEffectShape(), the same default that produced "
-                + "the sidebar's deformed-oval rail. Container's own modifier chain: \(containerChain)")
+            scrollChain.contains { $0.contains(".overlay(alignment: .leading)") && $0.contains("AppSurface.hairline.color") },
+            "A leading hairline separates it from the transcript. Its own modifier chain: \(scrollChain)")
         XCTAssertFalse(
-            containerChain.contains { $0.contains(".background(.background)") },
-            "background(.background) on the container would paint an opaque layer over its own glass.")
+            try source().contains(".glassEffect("),
+            "The old rail wrapped the ScrollView in a ZStack to host glass; the glass is gone, and so is the wrapper that existed for it.")
+        XCTAssertFalse(try source().contains("ZStack"))
     }
 
     func testTheInsetGroupedBoxesAreGoneInFavourOfAFlatRail() throws {
@@ -93,22 +80,28 @@ final class MeetingInspectorRailStyleTests: XCTestCase {
             "formStyle(.grouped) draws the inset boxes the mockup's flat rail does not have")
     }
 
-    func testSectionCaptionsAreUppercaseAndTracked() throws {
+    func testSectionHeadingsAreSentenceCaseWithNoTrackingNoCapitalsNoItalic() throws {
         let text = try source()
 
+        for forbidden in [".tracking(", ".uppercased()", ".italic()", ".tertiary"] {
+            XCTAssertFalse(
+                text.contains(forbidden),
+                "MeetingInspector uses \(forbidden). The Prise redesign replaced the tracked uppercase caption2 with a sentence-case callout heading in the secondary ink; "
+                    + "tracked capitals and italics were the old design's, and .tertiary does not reach 4.5 to 1")
+        }
         XCTAssertTrue(
-            text.contains(".tracking("),
-            "The mockup's section captions are letter-spaced (uppercase tracked caption2); "
-                + "a bare Text(title) without .tracking() is not that treatment")
+            text.contains(".font(.callout.weight(.medium))"),
+            "the heading is a medium callout (12 pt) in AppSurface.secondaryText")
     }
 
     func testKeyPointsHeaderUsesTheSharedRatioFormatterNotAHardcodedString() throws {
         let text = try source()
 
         XCTAssertTrue(
-            text.contains("PointsClesCaption.text(for:"),
-            "\"Points clés · N/M ancrés\" must come from the same formatter MeetingDetailView's callout is built "
-                + "from, so the ratio and the callout can never show different numbers for the same meeting")
+            text.contains("PointsClesCaption.ratioText(for:"),
+            "\"6/7 ancrés\" must come from the same AnchoringSummary the band is built from, "
+                + "so the ratio and the band can never show different numbers for the same meeting")
+        XCTAssertFalse(text.contains("\"Points clés · "), "the heading and the ratio are two pieces now: the heading on the left, the ratio on the right")
     }
 
     func testEvidenceChipTimestampIsMonospacedAndUsesTheAmbientTint() throws {

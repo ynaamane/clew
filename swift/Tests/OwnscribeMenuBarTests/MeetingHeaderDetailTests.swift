@@ -6,7 +6,6 @@ final class MeetingHeaderDetailTests: XCTestCase {
         let detail = MeetingHeaderDetail.text(
             date: "30 Jul · 11:41",
             duration: 5,
-            language: "en",
             speakerCount: 1
         )
 
@@ -18,21 +17,24 @@ final class MeetingHeaderDetailTests: XCTestCase {
     }
 
     func testPluralSpeakerCountReadsNaturally() {
-        let detail = MeetingHeaderDetail.text(date: "27 Jul · 15:36", duration: 1050, language: "fr", speakerCount: 3)
+        let detail = MeetingHeaderDetail.text(date: "27 Jul · 15:36", duration: 1050, speakerCount: 3)
 
         XCTAssertTrue(detail.contains("3 voix"), "Expected a plural speaker count in: \(detail)")
         XCTAssertFalse(detail.contains("^["), "Plural path must not leak markup either: \(detail)")
     }
 
     func testAbsentTranscriptFactsAreOmittedRatherThanShownAsZero() {
-        let detail = MeetingHeaderDetail.text(date: "29 Jul · 15:37", duration: nil, language: "", speakerCount: nil)
+        let detail = MeetingHeaderDetail.text(date: "29 Jul · 15:37", duration: nil, speakerCount: nil)
 
         XCTAssertEqual(detail, "29 Jul · 15:37", "A meeting with no transcript must show its date alone, never 0:00 or 0 voix")
     }
 
-    func testDurationIsFormattedAsMinutesAndSeconds() {
-        let detail = MeetingHeaderDetail.text(date: "27 Jul · 15:36", duration: 1050, language: "", speakerCount: nil)
+    func testDurationUsesTheSharedUnitFormat() {
+        let detail = MeetingHeaderDetail.text(date: "27 juil. · 15:36", duration: 1050, speakerCount: nil)
 
-        XCTAssertTrue(detail.contains("17:30"), "Expected 1050s to read as 17:30 in: \(detail)")
+        XCTAssertEqual(detail, "27 juil. · 15:36 · 18 min", "1050 s is 17 min 30 s, which rounds to 18 min; mm:ss is for timecodes only")
+        XCTAssertEqual(
+            MeetingHeaderDetail.text(date: "26 nov.", duration: 4320, speakerCount: 3),
+            "26 nov. · 1 h 12 · 3 voix")
     }
 }

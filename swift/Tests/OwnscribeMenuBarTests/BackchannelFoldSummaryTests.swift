@@ -21,10 +21,9 @@ final class BackchannelFoldSummaryTests: XCTestCase {
         let label = BackchannelFoldSummary.label(for: [ok])
 
         XCTAssertEqual(label, BackchannelFoldLabel(count: 1, examples: ["Ok"]))
-        XCTAssertEqual(BackchannelFoldSummary.text(for: label!), "1 intervention courte masquée — « Ok »")
     }
 
-    func testMultipleDistinctExamplesArePluralized() {
+    func testOnlyBackchannelLinesAreCountedAndTheirExamplesKeepTheOrderOfAppearance() {
         let ok = utterance("SPEAKER_00", 0, "Ok")
         let merci = utterance("SPEAKER_01", 2, "Merci")
         let mmhmm = utterance("SPEAKER_00", 4, "Mm-hmm")
@@ -34,23 +33,17 @@ final class BackchannelFoldSummaryTests: XCTestCase {
 
         XCTAssertEqual(label?.count, 3, "Only backchannel lines are counted; the long line is excluded")
         XCTAssertEqual(label?.examples, ["Ok", "Merci", "Mm-hmm"])
-        XCTAssertEqual(
-            BackchannelFoldSummary.text(for: label!),
-            "3 interventions courtes masquées — « Ok », « Merci », « Mm-hmm »")
     }
 
-    func testExamplesAreCappedAtThreeDistinctTextsEvenWithMoreHiddenLines() {
-        let utterances = ["Ok", "Merci", "Mm-hmm", "Oui", "Ah"].enumerated().map {
+    func testExamplesAreCappedAtSixDistinctTextsEvenWithMoreHiddenLines() {
+        let utterances = ["Ok", "Merci", "Mm-hmm", "Oui", "Ah", "Voilà", "Hmm", "Bon"].enumerated().map {
             utterance("SPEAKER_00", TimeInterval($0.offset), $0.element)
         }
 
         let label = BackchannelFoldSummary.label(for: utterances)
 
-        XCTAssertEqual(label?.count, 5, "Every hidden line counts, even past the third distinct example")
-        XCTAssertEqual(label?.examples, ["Ok", "Merci", "Mm-hmm"], "Capped at three distinct examples")
-        XCTAssertEqual(
-            BackchannelFoldSummary.text(for: label!),
-            "5 interventions courtes masquées — « Ok », « Merci », « Mm-hmm »")
+        XCTAssertEqual(label?.count, 8, "Every hidden line counts, even past the sixth distinct example")
+        XCTAssertEqual(label?.examples, ["Ok", "Merci", "Mm-hmm", "Oui", "Ah", "Voilà"], "Capped at six distinct examples")
     }
 
     func testDuplicateTextsCountEveryOccurrenceButOnlyExampleOnce() {
@@ -62,6 +55,5 @@ final class BackchannelFoldSummaryTests: XCTestCase {
 
         XCTAssertEqual(label?.count, 3, "Three hidden lines, even though they repeat the same word")
         XCTAssertEqual(label?.examples, ["Ok"], "The example list de-duplicates identical text")
-        XCTAssertEqual(BackchannelFoldSummary.text(for: label!), "3 interventions courtes masquées — « Ok »")
     }
 }

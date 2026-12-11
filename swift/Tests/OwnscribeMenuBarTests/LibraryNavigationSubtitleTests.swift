@@ -2,38 +2,52 @@ import XCTest
 @testable import OwnscribeMenuBar
 
 final class LibraryNavigationSubtitleTests: XCTestCase {
-    func testComposesCountAndAggregateDurationLikeTheMockup() {
-        // mockup.html:244 — "42 réunions · 18 h 12 min". 18h12min = 65520s = 36000 + 29520.
-        let text = LibraryNavigationSubtitle.text(meetingCount: 8, knownDurations: [36000, 29520])
+    func testTheWholeLibraryIsCountedAndSummedWithOneDurationFormat() {
+        let text = LibraryNavigationSubtitle.text(shownCount: 57, totalCount: 57, knownDurations: [111_900])
 
-        XCTAssertEqual(text, "8 réunions · 18 h 12 min")
+        XCTAssertEqual(text, "57 réunions · 31 h 05")
     }
 
-    func testSingularMeetingCountDropsThePluralS() {
-        let text = LibraryNavigationSubtitle.text(meetingCount: 1, knownDurations: [])
+    func testANarrowedListSaysHowManyOfHowMany() {
+        let text = LibraryNavigationSubtitle.text(shownCount: 12, totalCount: 57, knownDurations: [30_000, 1_200])
 
-        XCTAssertEqual(text, "1 réunion")
+        XCTAssertEqual(text, "12 sur 57 · 8 h 40", "the duration is the displayed set's, not the library's")
+    }
+
+    func testSingularAndZeroUseTheSingularNoun() {
+        XCTAssertEqual(LibraryNavigationSubtitle.text(shownCount: 1, totalCount: 1, knownDurations: []), "1 réunion")
+        XCTAssertEqual(LibraryNavigationSubtitle.text(shownCount: 0, totalCount: 0, knownDurations: []), "0 réunion")
+    }
+
+    func testNarrowedToNothingStillNamesTheTotal() {
+        XCTAssertEqual(LibraryNavigationSubtitle.text(shownCount: 0, totalCount: 57, knownDurations: []), "0 sur 57")
     }
 
     func testCountAloneWhenNoDurationIsKnown() {
-        let text = LibraryNavigationSubtitle.text(meetingCount: 5, knownDurations: [])
-
-        XCTAssertEqual(text, "5 réunions", "an empty library, or one where nothing has been transcribed yet, must not claim a duration it doesn't know")
+        XCTAssertEqual(
+            LibraryNavigationSubtitle.text(shownCount: 5, totalCount: 5, knownDurations: []), "5 réunions",
+            "an empty library, or one where nothing has been transcribed yet, must not claim a duration it doesn't know")
+        XCTAssertEqual(LibraryNavigationSubtitle.text(shownCount: 2, totalCount: 5, knownDurations: []), "2 sur 5")
     }
 
     func testUnderAnHourOmitsTheHoursComponent() {
-        let text = LibraryNavigationSubtitle.text(meetingCount: 2, knownDurations: [90, 30])
-
-        XCTAssertEqual(text, "2 réunions · 2 min")
+        XCTAssertEqual(LibraryNavigationSubtitle.text(shownCount: 2, totalCount: 2, knownDurations: [90, 30]), "2 réunions · 2 min")
     }
 
-    func testCountIsIndependentOfHowManyDurationsAreKnown() {
-        // meetingCount always reflects the whole library; only the duration figure narrows to
-        // what's known. A 10-meeting library with just one dated recording still says "10
-        // réunions", not "1 réunion".
-        let text = LibraryNavigationSubtitle.text(meetingCount: 10, knownDurations: [600])
+    func testTheCountIsIndependentOfHowManyDurationsAreKnown() {
+        let text = LibraryNavigationSubtitle.text(shownCount: 10, totalCount: 10, knownDurations: [600])
 
-        XCTAssertTrue(text.hasPrefix("10 réunions"), "expected the full library count, got: \(text)")
-        XCTAssertTrue(text.hasSuffix("10 min"), "expected only the one known duration to be summed, got: \(text)")
+        XCTAssertEqual(text, "10 réunions · 10 min", "only the one known duration is summed; the count still says 10")
+    }
+
+    func testTheWindowFeedsItTheShownSetAndTheWholeLibrary() throws {
+        let window = try SourceGuard.text("LibraryWindow.swift")
+
+        XCTAssertTrue(
+            window.contains("LibraryNavigationSubtitle.text(shownCount: shownMeetings.count, totalCount: appState.recentMeetings.count, knownDurations: known)"),
+            "the subtitle describes the displayed set; passing the total as the shown count prints \"57 réunions\" over a list of 12")
+        XCTAssertTrue(
+            window.contains("shownMeetings.compactMap { meetingDurations[$0.id] }"),
+            "the duration is summed over the displayed meetings, not the whole library")
     }
 }

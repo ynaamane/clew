@@ -19,25 +19,23 @@ final class LibraryWindowRenderTests: XCTestCase {
     }
 
     func testRowUsesMeetingRowMetaRatherThanTheBareDate() throws {
-        let all = try source()
+        let all = try SourceGuard.text("MeetingRowView.swift")
 
         XCTAssertTrue(
             all.contains("MeetingRowMeta.text("),
-            "MeetingRow must call MeetingRowMeta.text(...) to show date · duration · voice count, not just meeting.displayDate")
+            "MeetingRow must call MeetingRowMeta.text(...) to show time · duration · voice count, not just meeting.displayDate")
         XCTAssertFalse(
             all.contains("Text(meeting.displayDate)"),
             "the bare date Text must be replaced by the composed row meta line")
     }
 
-    func testNotIndexedRendersAsAPillNotBareText() throws {
-        let all = try source()
+    func testNotIndexedIsNoLongerAPillOnEveryRow() throws {
+        let all = try SourceGuard.text("MeetingRowView.swift") + (try source())
 
-        XCTAssertTrue(
-            all.contains("MeetingStatusBadge(variant: .notIndexed)"),
-            "\"non indexée\" must render as the grey MeetingStatusBadge pill, consistent with its two sibling pills, not a bare secondary Text")
         XCTAssertFalse(
-            all.contains("Text(\"non indexée\")"),
-            "the bare-Text rendering of \"non indexée\" must be gone once the pill replaces it")
+            all.contains("MeetingStatusBadge"),
+            "\"non indexée\" was a grey pill on 41 of 57 rows, so it marked the default state and carried no information; the sidebar's Non indexées filter and its count are where it lives now")
+        XCTAssertFalse(all.contains("Text(\"non indexée\")"))
     }
 
     func testNavigationSubtitleAggregateIsWired() throws {
@@ -53,10 +51,14 @@ final class LibraryWindowRenderTests: XCTestCase {
 
     func testWindowBackgroundUsesASemanticDynamicColorNeverAHardcodedAppearance() throws {
         let all = try source()
+        let surface = try SourceGuard.text("AppSurface.swift")
 
         XCTAssertTrue(
-            all.contains(".windowBackgroundColor"),
-            "the window-level background must use the semantic system color (NSColor.windowBackgroundColor) so it tracks the user's light/dark setting automatically, per mockup.html's --bg-window token")
+            all.contains(".background(AppSurface.list.color)"),
+            "the window-level background must come from the AppSurface token, so it tracks the user's light/dark setting automatically, per mockup.html's --bg-window token")
+        XCTAssertTrue(
+            surface.contains("static let list = AppColorToken(nsColor: .windowBackgroundColor)"),
+            "the list/window surface token must stay the semantic system colour, never a hard-coded appearance")
         XCTAssertFalse(
             all.contains("preferredColorScheme"),
             "CLAUDE.md: hardcoding an appearance would override the user's auto light/dark switch — already struck once in TODO.md item 6")

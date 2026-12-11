@@ -8,18 +8,17 @@ struct InlineBanner: View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: iconName)
                 .font(.title3)
-                .foregroundStyle(foregroundColor)
+                .foregroundStyle(AppSurface.attention.color)
 
             if let headline = state.headline {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(headline)
-                        .font(.callout)
-                        .fontWeight(.semibold)
+                        .font(.callout.weight(.semibold))
                         .foregroundStyle(.primary)
 
                     Text(state.message)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.callout)
+                        .foregroundStyle(.primary)
                 }
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -35,18 +34,23 @@ struct InlineBanner: View {
                 Button {
                     onDismiss()
                 } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
+                    Image(systemName: "xmark")
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(AppSurface.secondaryText.color)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Fermer")
+                .help("Fermer")
             }
         }
         .padding(12)
-        .glassEffect()
         .background {
-            RoundedRectangle(cornerRadius: 8)
-                .fill(backgroundColor)
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(AppSurface.content.color)
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(AppSurface.bannerFill.color)
         }
         .accessibilityIdentifier("banner")
     }
@@ -55,20 +59,6 @@ struct InlineBanner: View {
         switch state.severity {
         case .error: return "exclamationmark.circle.fill"
         case .warning: return "exclamationmark.triangle.fill"
-        }
-    }
-
-    private var foregroundColor: Color {
-        switch state.severity {
-        case .error: return .red
-        case .warning: return .orange
-        }
-    }
-
-    private var backgroundColor: Color {
-        switch state.severity {
-        case .error: return .red.opacity(0.1)
-        case .warning: return .orange.opacity(0.1)
         }
     }
 }

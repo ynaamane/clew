@@ -19,6 +19,17 @@ public struct OwnscribeConfigReader {
         return homeDir.appendingPathComponent(defaultOutputDirName)
     }
 
+    public static func resolvedAudioDir(configText: String?, homeDir: URL) -> URL {
+        let outputDir = resolvedOutputDir(configText: configText, homeDir: homeDir)
+        guard let configText,
+              let audioDir = parseOutputValue("audio_dir", fromTOML: configText),
+              !audioDir.isEmpty
+        else {
+            return outputDir
+        }
+        return expand(path: audioDir, homeDir: homeDir)
+    }
+
     public static func parseAudioSettings(fromTOML text: String?) -> AudioSettings {
         guard let text else {
             return AudioSettings(mic: true, silenceTimeout: 300)
@@ -58,7 +69,45 @@ public struct OwnscribeConfigReader {
         )
     }
 
+    public static func parseTranscriptionValue(_ key: String, fromTOML text: String?) -> String? {
+        guard let text else { return nil }
+        var inSection = false
+        for rawLine in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("[") {
+                inSection = line == "[transcription]"
+                continue
+            }
+            guard inSection, !line.hasPrefix("#"), let eq = line.firstIndex(of: "=") else { continue }
+            if line[..<eq].trimmingCharacters(in: .whitespaces) == key {
+                return valueAfterEquals(in: line)
+            }
+        }
+        return nil
+    }
+
+    public static func parseDiarizationEnabled(fromTOML text: String?) -> Bool {
+        guard let text else { return false }
+        var inSection = false
+        for rawLine in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("[") {
+                inSection = line == "[diarization]"
+                continue
+            }
+            guard inSection, !line.hasPrefix("#"), let eq = line.firstIndex(of: "=") else { continue }
+            if line[..<eq].trimmingCharacters(in: .whitespaces) == "enabled" {
+                return valueAfterEquals(in: line) == "true"
+            }
+        }
+        return false
+    }
+
     static func parseOutputDir(fromTOML text: String) -> String? {
+        parseOutputValue("dir", fromTOML: text)
+    }
+
+    static func parseOutputValue(_ wanted: String, fromTOML text: String) -> String? {
         var inOutputSection = false
         for rawLine in text.split(separator: "\n", omittingEmptySubsequences: false) {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
@@ -68,7 +117,7 @@ public struct OwnscribeConfigReader {
             }
             guard inOutputSection, let eqIndex = line.firstIndex(of: "=") else { continue }
             let key = line[line.startIndex..<eqIndex].trimmingCharacters(in: .whitespaces)
-            guard key == "dir" else { continue }
+            guard key == wanted else { continue }
             return valueAfterEquals(in: line)
         }
         return nil

@@ -48,6 +48,7 @@ public final class RecordingController {
     private var micCapture: MicCapture?
     private var currentOutputPath: String?
     private var currentTempPaths: RecordingTempPaths?
+    private var isStarting = false
 
     var mergeAudioFilesImpl: (String, String, UInt64, UInt64, String) throws -> Void = mergeAudioFiles
 
@@ -63,9 +64,20 @@ public final class RecordingController {
         return runCoreAudioTapPermissionPreflight(needsMic: needsMic)
     }
 
-    var missingPermission: () -> RecordingError? = {
-        if !preflightScreenCaptureAccess() { return .systemAudioPermissionDenied }
-        if !preflightMicrophoneAccess() { return .microphonePermissionDenied }
+    var missingPermission: (Bool) -> RecordingError? = { needsMic in
+        RecordingController.attributedPermissionDenial(
+            needsMic: needsMic,
+            hasScreenCaptureAccess: preflightScreenCaptureAccess(),
+            hasMicrophoneAccess: preflightMicrophoneAccess())
+    }
+
+    nonisolated static func attributedPermissionDenial(
+        needsMic: Bool,
+        hasScreenCaptureAccess: Bool,
+        hasMicrophoneAccess: Bool
+    ) -> RecordingError? {
+        if !hasScreenCaptureAccess { return .systemAudioPermissionDenied }
+        if needsMic && !hasMicrophoneAccess { return .microphonePermissionDenied }
         return nil
     }
 
@@ -107,12 +119,14 @@ public final class RecordingController {
     }
 
     public func start(outputPath: String) async throws {
-        guard state == .idle else { throw RecordingError.alreadyRecording }
+        guard state == .idle, !isStarting else { throw RecordingError.alreadyRecording }
+        isStarting = true
+        defer { isStarting = false }
 
         if makeSystemCapture == nil {
             let permitted = await systemPermissionCheck(enableMic)
             guard permitted else {
-                throw missingPermission() ?? RecordingError.permissionDenied
+                throw missingPermission(enableMic) ?? RecordingError.permissionDenied
             }
             guard #available(macOS 14.2, *) else {
                 throw RecordingError.unsupportedOSVersion
@@ -123,23 +137,51 @@ public final class RecordingController {
         currentOutputPath = outputPath
         currentTempPaths = tempPaths
 
-        var capture = try makeCapture(outputPath: tempPaths.systemPath)
-        capture.silenceTimeout = silenceTimeout
-        capture.onSilenceTimeout = { [weak self] in
-            Task { @MainActor [weak self] in
-                self?.onSilenceTimeout?()
+        var startedCapture: SystemAudioCapturing?
+        var startedMic: MicCapture?
+        do {
+            var capture = try makeCapture(outputPath: tempPaths.systemPath)
+            startedCapture = capture
+            capture.silenceTimeout = silenceTimeout
+            capture.onSilenceTimeout = { [weak self] in
+                Task { @MainActor [weak self] in
+                    self?.onSilenceTimeout?()
+                }
             }
-        }
 
-        if enableMic, let mic = makeMicCapture() {
-            try startMicCapture(mic, tempPaths.micPath, micDeviceName)
-            micCapture = mic
-            capture.micCapture = mic
-        }
+            if enableMic, let mic = makeMicCapture() {
+                startedMic = mic
+                try startMicCapture(mic, tempPaths.micPath, micDeviceName)
+                micCapture = mic
+                capture.micCapture = mic
+            }
 
-        try await capture.start()
-        systemCapture = capture
-        state = .recording(startedAt: Date())
+            try await capture.start()
+            systemCapture = capture
+            state = .recording(startedAt: Date())
+        } catch {
+            abandonFailedStart(capture: startedCapture, mic: startedMic, tempPaths: tempPaths)
+            throw error
+        }
+    }
+
+    private func abandonFailedStart(
+        capture: SystemAudioCapturing?,
+        mic: MicCapture?,
+        tempPaths: RecordingTempPaths
+    ) {
+        capture?.stop()
+        capture?.micCapture = nil
+        mic?.stop()
+        micCapture = nil
+        systemCapture = nil
+        currentOutputPath = nil
+        currentTempPaths = nil
+        state = .idle
+
+        let fileManager = FileManager.default
+        try? fileManager.removeItem(atPath: tempPaths.micPath)
+        try? fileManager.removeItem(atPath: tempPaths.systemPath)
     }
 
     public func stop() throws -> URL {

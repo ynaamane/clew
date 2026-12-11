@@ -10,7 +10,13 @@ public func collapseDuplicatedVoiceProcessingChannels(of format: AVAudioFormat) 
 }
 
 public class MicCapture {
-    private let engine = AVAudioEngine()
+    private var createdEngine: AVAudioEngine?
+    private var engine: AVAudioEngine {
+        if let createdEngine { return createdEngine }
+        let engine = AVAudioEngine()
+        createdEngine = engine
+        return engine
+    }
     private var audioFile: AVAudioFile?
     public private(set) var startHostTime: UInt64 = 0
 
@@ -285,8 +291,10 @@ public class MicCapture {
             NotificationCenter.default.removeObserver(token)
             configObserver = nil
         }
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
+        if let createdEngine {
+            createdEngine.inputNode.removeTap(onBus: 0)
+            createdEngine.stop()
+        }
         audioFile = nil
     }
 

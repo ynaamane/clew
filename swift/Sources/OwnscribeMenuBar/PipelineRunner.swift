@@ -60,7 +60,7 @@ public final class PipelineRunner: PipelineRunning {
 
         let stderrPipe = Pipe()
         process.standardError = stderrPipe
-        process.standardOutput = Pipe()
+        process.standardOutput = FileHandle.nullDevice
 
         let lineBuffer = NDJSONLineBuffer()
         stderrPipe.fileHandleForReading.readabilityHandler = { handle in

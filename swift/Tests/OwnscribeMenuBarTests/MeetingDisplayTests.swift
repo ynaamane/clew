@@ -67,7 +67,7 @@ final class MeetingDisplayTests: XCTestCase {
     func testDateIsReadableRatherThanAFolderName() {
         let shown = meeting("2026-07-27_1536_project-technical-review").displayDate
 
-        XCTAssertTrue(shown.contains("15:36"), "The recording time matters when several meetings share a day; got \(shown)")
+        XCTAssertEqual(shown, "27 juil. · 15:36", "a French date, with the time: several meetings can share a day")
         XCTAssertFalse(shown.contains("_"), "A folder name is not a date; got \(shown)")
     }
 

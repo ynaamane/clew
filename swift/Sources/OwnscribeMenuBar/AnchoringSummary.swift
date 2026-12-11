@@ -31,11 +31,32 @@ public enum PointsClesCaption {
         guard let summary else { return "Points clés" }
         return "Points clés · \(summary.anchored)/\(summary.total) ancrés"
     }
+
+    public static func ratioText(for summary: AnchoringSummary?) -> String? {
+        summary.map { "\($0.anchored)/\($0.total) ancrés" }
+    }
 }
 
-public enum AnchoringCalloutText {
-    public static func text(for summary: AnchoringSummary) -> String {
-        "\(summary.anchored) des \(summary.total) points clés sont ancrés dans le transcript. "
-            + "Clique un point clé pour sauter à sa preuve."
+struct AnchoringBandContent: Equatable {
+    let primary: String
+    let secondary: String?
+    let hasUnanchored: Bool
+    let help: String
+
+    var accessibilityLabel: String {
+        [primary, secondary].compactMap { $0 }.joined(separator: ", ")
+    }
+}
+
+enum AnchoringBandText {
+    static func content(for summary: AnchoringSummary) -> AnchoringBandContent {
+        let keyPoints = summary.anchored > 1 ? "points clés" : "point clé"
+        let anchored = summary.total > 1 ? "ancrés" : "ancré"
+        let unanchored = summary.total - summary.anchored
+        return AnchoringBandContent(
+            primary: "\(summary.anchored) \(keyPoints) sur \(summary.total) \(anchored)",
+            secondary: unanchored > 0 ? "\(unanchored) sans passage correspondant" : nil,
+            hasUnanchored: unanchored > 0,
+            help: "Un point clé est ancré quand son passage est retrouvé dans la transcription. Cliquer sur un point clé dans l’inspecteur pour sauter à son passage.")
     }
 }

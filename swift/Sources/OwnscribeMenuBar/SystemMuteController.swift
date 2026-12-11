@@ -56,12 +56,18 @@ public func setSystemMuteVerified(_ muted: Bool, device: AudioMuteDevice) -> Sys
 public struct MasterMuteOutcome: Equatable {
     public let displayMuted: Bool
     public let usedLocalFallback: Bool
-    public let warning: String?
+    public let failure: MuteFailure?
 
-    public init(displayMuted: Bool, usedLocalFallback: Bool, warning: String?) {
+    public var warning: String? {
+        failure.map {
+            MuteWording.warning(for: $0, recording: .idle).text
+        }
+    }
+
+    public init(displayMuted: Bool, usedLocalFallback: Bool, failure: MuteFailure?) {
         self.displayMuted = displayMuted
         self.usedLocalFallback = usedLocalFallback
-        self.warning = warning
+        self.failure = failure
     }
 }
 
@@ -76,16 +82,13 @@ public func applyMasterMute(
 
     guard systemResult.succeeded else {
         localFallback(muted)
-        let bluetoothNote = systemResult.isBluetoothDevice
-            ? " (Bluetooth mic mute is known to be unreliable on some macOS versions)"
-            : ""
-        let warning = muted
-            ? "Couldn't mute the microphone system-wide\(bluetoothNote) — the recording is muted, but the call itself may not be. Mute manually in your call app too."
-            : "Couldn't unmute the microphone system-wide\(bluetoothNote) — check your call app's mute state manually."
-        return MasterMuteOutcome(displayMuted: muted, usedLocalFallback: true, warning: warning)
+        return MasterMuteOutcome(
+            displayMuted: muted,
+            usedLocalFallback: true,
+            failure: MuteFailure(requestedMuted: muted, isBluetoothDevice: systemResult.isBluetoothDevice))
     }
 
-    return MasterMuteOutcome(displayMuted: systemResult.verifiedMuted, usedLocalFallback: false, warning: nil)
+    return MasterMuteOutcome(displayMuted: systemResult.verifiedMuted, usedLocalFallback: false, failure: nil)
 }
 
 public final class DefaultInputAudioMuteDevice: AudioMuteDevice {

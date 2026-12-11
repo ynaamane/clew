@@ -75,21 +75,4 @@ final class AnchoringSummaryTests: XCTestCase {
         let summary = AnchoringSummary(anchored: 0, total: 2)
         XCTAssertEqual(PointsClesCaption.text(for: summary), "Points clés · 0/2 ancrés")
     }
-
-    // MARK: - AnchoringCalloutText
-
-    func testCalloutTextMatchesTheMockupPhrasing() {
-        let summary = AnchoringSummary(anchored: 6, total: 7)
-        XCTAssertEqual(
-            AnchoringCalloutText.text(for: summary),
-            "6 des 7 points clés sont ancrés dans le transcript. Clique un point clé pour sauter à sa preuve.")
-    }
-
-    func testCalloutTextUsesSingularWhenOnlyOneKeyPoint() {
-        let summary = AnchoringSummary(anchored: 1, total: 1)
-        XCTAssertEqual(
-            AnchoringCalloutText.text(for: summary),
-            "1 des 1 points clés sont ancrés dans le transcript. Clique un point clé pour sauter à sa preuve.",
-            "Kept literal per the mockup's own copy — no singular/plural agreement rule was specified")
-    }
 }

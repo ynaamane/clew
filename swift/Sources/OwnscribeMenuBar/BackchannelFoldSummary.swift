@@ -11,6 +11,8 @@ public struct BackchannelFoldLabel: Equatable {
 }
 
 public enum BackchannelFoldSummary {
+    static let exampleLimit = 6
+
     public static func label(for utterances: [Utterance]) -> BackchannelFoldLabel? {
         let hidden = utterances.filter(\.isBackchannel)
         guard !hidden.isEmpty else { return nil }
@@ -19,18 +21,9 @@ public enum BackchannelFoldSummary {
         for utterance in hidden {
             guard !examples.contains(utterance.text) else { continue }
             examples.append(utterance.text)
-            if examples.count == 3 { break }
+            if examples.count == exampleLimit { break }
         }
 
         return BackchannelFoldLabel(count: hidden.count, examples: examples)
-    }
-
-    public static func text(for label: BackchannelFoldLabel) -> String {
-        let plural = label.count > 1
-        let base = "\(label.count) intervention\(plural ? "s" : "") courte\(plural ? "s" : "") masquée\(plural ? "s" : "")"
-        guard !label.examples.isEmpty else { return base }
-
-        let quoted = label.examples.map { "« \($0) »" }.joined(separator: ", ")
-        return "\(base) — \(quoted)"
     }
 }

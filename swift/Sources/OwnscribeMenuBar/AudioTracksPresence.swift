@@ -6,21 +6,6 @@ struct AudioTrackPresence {
     let isPresent: Bool
     let duration: TimeInterval?
     let hasContent: Bool
-
-    var displayStatus: String {
-        if !isPresent { return "—" }
-        if hasContent, let dur = duration {
-            let minutes = Int(dur) / 60
-            let seconds = Int(dur) % 60
-            return String(format: "%d:%02d ✓", minutes, seconds)
-        }
-        if let dur = duration {
-            let minutes = Int(dur) / 60
-            let seconds = Int(dur) % 60
-            return String(format: "%d:%02d ⚠", minutes, seconds)
-        }
-        return "⚠"
-    }
 }
 
 enum AudioTracksPresence {
