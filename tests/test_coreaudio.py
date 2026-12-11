@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+from pathlib import Path
 from unittest import mock
 
 import pytest
@@ -242,3 +244,100 @@ class TestCoreAudioRecorderEchoCancellation:
             recorder.start(tmp_path / "recording.wav")
             cmd = mock_popen.call_args[0][0]
             assert "--echo-cancellation" not in cmd
+
+
+class NetworkUsed(BaseException):
+    pass
+
+
+class TestNeverFetchesABinaryFromTheNetwork:
+    """A binary that holds the microphone and the system-audio tap must come from this checkout,
+    never from an unchecksummed download of someone else's release."""
+
+    def _isolate(self, tmp_path):
+        stack = contextlib.ExitStack()
+        stack.enter_context(mock.patch("clew.audio.coreaudio._BINARY_CANDIDATES", []))
+        stack.enter_context(mock.patch("clew.audio.coreaudio._CACHE_DIR", tmp_path / "no-cache"))
+        stack.enter_context(mock.patch("clew.audio.coreaudio.shutil.which", return_value=None))
+        return stack
+
+    def test_with_no_local_binary_the_lookup_finds_nothing_and_touches_no_network(self, tmp_path):
+        import urllib.request
+
+        from clew.audio import coreaudio
+
+        with (
+            self._isolate(tmp_path),
+            mock.patch.object(urllib.request, "urlretrieve", side_effect=NetworkUsed()) as retrieve,
+            mock.patch.object(urllib.request, "urlopen", side_effect=NetworkUsed()) as opened,
+        ):
+            assert coreaudio._find_binary() is None
+
+        retrieve.assert_not_called()
+        opened.assert_not_called()
+
+    def test_constructing_the_recorder_without_a_binary_is_offline_and_reports_unavailable(self, tmp_path):
+        import urllib.request
+
+        with (
+            self._isolate(tmp_path),
+            mock.patch.object(urllib.request, "urlretrieve", side_effect=NetworkUsed()),
+        ):
+            recorder = CoreAudioRecorder()
+
+        assert recorder.is_available() is False
+        with pytest.raises(RuntimeError, match=r"swift/build\.sh"):
+            recorder.start(tmp_path / "recording.wav")
+
+    def test_nothing_is_written_to_the_cache_when_no_binary_is_found(self, tmp_path):
+        from clew.audio import coreaudio
+
+        with self._isolate(tmp_path):
+            coreaudio._find_binary()
+
+        assert not (tmp_path / "no-cache").exists()
+
+    def test_the_module_no_longer_carries_a_download_path(self):
+        from clew.audio import coreaudio
+
+        source = Path(coreaudio.__file__).read_text()
+        assert not hasattr(coreaudio, "_download_binary")
+        assert "urlretrieve" not in source
+        assert "github.com" not in source
+
+    def test_the_repo_binary_is_still_found_first(self, tmp_path):
+        from clew.audio import coreaudio
+
+        binary = tmp_path / "ownscribe-audio"
+        binary.write_bytes(b"x")
+        with (
+            mock.patch("clew.audio.coreaudio._BINARY_CANDIDATES", [binary]),
+            mock.patch("clew.audio.coreaudio._CACHE_DIR", tmp_path / "no-cache"),
+        ):
+            assert coreaudio._find_binary() == binary
+
+    def test_a_binary_placed_in_the_cache_by_hand_is_still_found(self, tmp_path):
+        from clew.audio import coreaudio
+
+        cache = tmp_path / "cache"
+        cache.mkdir()
+        placed = cache / "ownscribe-audio"
+        placed.write_bytes(b"x")
+        with (
+            mock.patch("clew.audio.coreaudio._BINARY_CANDIDATES", []),
+            mock.patch("clew.audio.coreaudio._CACHE_DIR", cache),
+            mock.patch("clew.audio.coreaudio.shutil.which", return_value=None),
+        ):
+            assert coreaudio._find_binary() == placed
+
+    def test_a_binary_on_the_path_is_still_found(self, tmp_path):
+        from clew.audio import coreaudio
+
+        on_path = tmp_path / "ownscribe-audio"
+        on_path.write_bytes(b"x")
+        with (
+            mock.patch("clew.audio.coreaudio._BINARY_CANDIDATES", []),
+            mock.patch("clew.audio.coreaudio._CACHE_DIR", tmp_path / "no-cache"),
+            mock.patch("clew.audio.coreaudio.shutil.which", return_value=str(on_path)),
+        ):
+            assert coreaudio._find_binary() == on_path

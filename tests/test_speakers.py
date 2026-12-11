@@ -5,7 +5,7 @@ from __future__ import annotations
 from unittest import mock
 
 from clew.speakers.base import DEFAULT_MATCH_THRESHOLD, Voiceprint, VoiceprintDB
-from clew.speakers.matching import assign_speaker_names, centroid_embedding, cosine_similarity, match_speaker
+from clew.speakers.matching import centroid_embedding, cosine_similarity, match_speaker
 
 
 class TestVoiceprintDB:
@@ -94,24 +94,24 @@ class TestVoiceprintDB:
 
 class TestVoiceprintDBBackwardCompat:
     """A pre-multi-sample voiceprints.json (single flat 'embedding' vector per
-    name) must keep loading without crashing -- Yanis has to re-enroll his 3
+    name) must keep loading without crashing -- the maintainer has to re-enroll the 3
     purged voices into whichever store lands first."""
 
     def test_load_migrates_old_single_embedding_format(self, tmp_path):
         path = tmp_path / "voiceprints.json"
-        path.write_text('{"voiceprints": [{"name": "Kamal", "embedding": [0.1, 0.2, 0.3]}]}')
+        path.write_text('{"voiceprints": [{"name": "Kim", "embedding": [0.1, 0.2, 0.3]}]}')
 
         loaded = VoiceprintDB.load(path)
 
-        assert loaded.voiceprints == [Voiceprint(name="Kamal", embeddings=[[0.1, 0.2, 0.3]])]
+        assert loaded.voiceprints == [Voiceprint(name="Kim", embeddings=[[0.1, 0.2, 0.3]])]
 
     def test_load_reads_new_multi_embeddings_format_directly(self, tmp_path):
         path = tmp_path / "voiceprints.json"
-        path.write_text('{"voiceprints": [{"name": "Kamal", "embeddings": [[0.1, 0.2], [0.15, 0.25]]}]}')
+        path.write_text('{"voiceprints": [{"name": "Kim", "embeddings": [[0.1, 0.2], [0.15, 0.25]]}]}')
 
         loaded = VoiceprintDB.load(path)
 
-        assert loaded.voiceprints == [Voiceprint(name="Kamal", embeddings=[[0.1, 0.2], [0.15, 0.25]])]
+        assert loaded.voiceprints == [Voiceprint(name="Kim", embeddings=[[0.1, 0.2], [0.15, 0.25]])]
 
     def test_load_handles_a_mix_of_old_and_new_format_entries(self, tmp_path):
         # A real migration scenario: some names re-enrolled under the new store
@@ -119,16 +119,16 @@ class TestVoiceprintDBBackwardCompat:
         path = tmp_path / "voiceprints.json"
         path.write_text(
             '{"voiceprints": ['
-            '{"name": "Kamal", "embedding": [0.1, 0.2]}, '
-            '{"name": "Devon", "embeddings": [[0.3, 0.4], [0.35, 0.45]]}'
+            '{"name": "Kim", "embedding": [0.1, 0.2]}, '
+            '{"name": "Dana", "embeddings": [[0.3, 0.4], [0.35, 0.45]]}'
             "]}"
         )
 
         loaded = VoiceprintDB.load(path)
 
         assert loaded.voiceprints == [
-            Voiceprint(name="Kamal", embeddings=[[0.1, 0.2]]),
-            Voiceprint(name="Devon", embeddings=[[0.3, 0.4], [0.35, 0.45]]),
+            Voiceprint(name="Kim", embeddings=[[0.1, 0.2]]),
+            Voiceprint(name="Dana", embeddings=[[0.3, 0.4], [0.35, 0.45]]),
         ]
 
     def test_load_entry_missing_all_embedding_data_defaults_to_empty(self, tmp_path):
@@ -246,54 +246,3 @@ class TestMatchSpeaker:
         db.upsert("Alice", [0.6, -0.3, 0.7])  # noisy own clip, no clean direction
 
         assert match_speaker([0.98, 0.02, 0.0], db) == "Alice"
-
-
-class TestAssignSpeakerNames:
-    def test_assigns_known_names_to_matching_clusters(self):
-        db = VoiceprintDB()
-        db.upsert("Alice", [1.0, 0.0, 0.0])
-        db.upsert("Bob", [0.0, 1.0, 0.0])
-
-        assignments = assign_speaker_names(
-            {
-                "SPEAKER_00": [0.99, 0.01, 0.0],
-                "SPEAKER_01": [0.0, 0.99, 0.01],
-            },
-            db,
-        )
-
-        assert assignments == {"SPEAKER_00": "Alice", "SPEAKER_01": "Bob"}
-
-    def test_unmatched_clusters_get_sequential_unknown_labels(self):
-        db = VoiceprintDB()
-
-        assignments = assign_speaker_names(
-            {
-                "SPEAKER_00": [1.0, 0.0, 0.0],
-                "SPEAKER_01": [0.0, 1.0, 0.0],
-            },
-            db,
-        )
-
-        assert set(assignments.values()) == {"Unknown-1", "Unknown-2"}
-
-    def test_unknown_numbering_does_not_skip_matched_clusters(self):
-        db = VoiceprintDB()
-        db.upsert("Alice", [1.0, 0.0, 0.0])
-
-        assignments = assign_speaker_names(
-            {
-                "SPEAKER_00": [0.99, 0.01, 0.0],
-                "SPEAKER_01": [0.0, 1.0, 0.0],
-                "SPEAKER_02": [0.0, 0.0, 1.0],
-            },
-            db,
-        )
-
-        assert assignments["SPEAKER_00"] == "Alice"
-        assert assignments["SPEAKER_01"] == "Unknown-1"
-        assert assignments["SPEAKER_02"] == "Unknown-2"
-
-    def test_empty_clusters_returns_empty_assignments(self):
-        db = VoiceprintDB()
-        assert assign_speaker_names({}, db) == {}

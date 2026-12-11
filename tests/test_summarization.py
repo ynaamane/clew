@@ -898,7 +898,7 @@ class TestLlamaCppLanguageInstruction:
         assert "French" in call_args[1]["messages"][0]["content"]
 
     def test_no_language_leaves_system_prompt_unchanged(self, mock_llama):
-        """No detected language must never force one -- Yanis's decision: infer, never force."""
+        """No detected language must never force one -- maintainer decision: infer, never force."""
         mock_llama.create_chat_completion.return_value = _mock_llm_response("Summary.")
 
         config = SummarizationConfig(backend="local", model="phi-4-mini")

@@ -107,13 +107,13 @@ class TestMicEmbedding:
 class TestResolveMicPresence:
     def test_both_hops_pass_resolves_name(self):
         db = VoiceprintDB()
-        db.upsert("Kamal", [1.0, 0.0, 0.0])
+        db.upsert("Kim", [1.0, 0.0, 0.0])
         cluster_embeddings = {"SPEAKER_00": [1.0, 0.0, 0.0], "SPEAKER_01": [0.0, 1.0, 0.0]}
 
         presence = resolve_mic_presence([1.0, 0.0, 0.0], cluster_embeddings, db, start=1.0, end=2.0)
 
         assert presence == MicPresence(
-            cluster="SPEAKER_00", name="Kamal", score=pytest.approx(1.0), status="matched", start=1.0, end=2.0
+            cluster="SPEAKER_00", name="Kim", score=pytest.approx(1.0), status="matched", start=1.0, end=2.0
         )
 
     def test_empty_store_never_resolves_a_name_even_with_a_strong_cluster_match(self):
@@ -127,7 +127,7 @@ class TestResolveMicPresence:
 
     def test_cluster_score_below_threshold_never_resolves_a_name_even_with_a_store_match(self):
         db = VoiceprintDB()
-        db.upsert("Kamal", [0.0, 0.0, 1.0])
+        db.upsert("Kim", [0.0, 0.0, 1.0])
         cluster_embeddings = {"SPEAKER_00": [0.0, 0.0, 1.0]}
         mic_emb = [0.7, 0.7, 0.14]  # weak cosine vs the cluster
 
@@ -160,7 +160,7 @@ class TestResolveMicPresence:
         # proves hop 2 is gated on hop 1 passing, not merely that this
         # particular store happens to also reject it.
         db = VoiceprintDB()
-        db.upsert("Kamal", [1.0, 0.0, 0.0])
+        db.upsert("Kim", [1.0, 0.0, 0.0])
         cluster_embeddings = {"SPEAKER_00": [0.0, 1.0, 0.0]}
         mic_emb = [1.0, 0.0, 0.0]
 
@@ -230,7 +230,7 @@ class TestResolveMicPresenceBorderlineStatus:
         # cosine_similarity, so this proves the status gate itself blocks
         # hop 2 from ever running, not a coincidentally-mocked hop 2 too.
         db = VoiceprintDB()
-        db.upsert("Kamal", [1.0])
+        db.upsert("Kim", [1.0])
         with mock.patch("clew.speakers.mic_presence.cosine_similarity", return_value=0.63):
             presence = resolve_mic_presence(
                 [1.0], {"SPEAKER_00": [1.0]}, db, threshold=0.65, margin=0.05, start=0.0, end=1.0
@@ -241,13 +241,13 @@ class TestResolveMicPresenceBorderlineStatus:
 
     def test_matched_still_resolves_a_name_via_hop_two(self):
         db = VoiceprintDB()
-        db.upsert("Kamal", [1.0, 0.0])
+        db.upsert("Kim", [1.0, 0.0])
         presence = resolve_mic_presence(
             [1.0, 0.0], {"SPEAKER_00": [1.0, 0.0]}, db, threshold=0.65, margin=0.05, start=0.0, end=1.0
         )
 
         assert presence.status == "matched"
-        assert presence.name == "Kamal"
+        assert presence.name == "Kim"
 
 
 class TestResolveMicPresenceDefaultMargin:
@@ -354,3 +354,42 @@ class TestClusterEmbeddingsFor:
 
         assert result == {}
         fake_embedder.embed_file.assert_not_called()
+
+
+class TestClusterEmbeddingsForVoiceLabels:
+    def test_a_version_two_file_is_returned_keyed_by_the_label_the_transcript_shows(self, tmp_path):
+        (tmp_path / SPEAKER_EMBEDDINGS_FILENAME).write_text(
+            json.dumps(
+                {
+                    "version": 2,
+                    "clusters": {"SPEAKER_00": [0.1, 0.2], "SPEAKER_01": [0.3, 0.4]},
+                    "assignments": {},
+                    "identities": {
+                        "SPEAKER_00": {"label": "Voix 2", "status": "unknown", "name": None, "score": None},
+                        "SPEAKER_01": {"label": "Voix 1", "status": "unknown", "name": None, "score": None},
+                    },
+                }
+            )
+        )
+        transcript = TranscriptResult(segments=[_seg("Voix 1", 0.0), _seg("Voix 2", 5.0)], duration=10.0)
+
+        def exploding_factory():
+            raise AssertionError("embedder factory must never be called on the persisted path")
+
+        result = cluster_embeddings_for(tmp_path, transcript, exploding_factory)
+
+        assert result == {"Voix 2": [0.1, 0.2], "Voix 1": [0.3, 0.4]}
+
+    def test_without_a_persisted_file_unnamed_voices_are_embedded_from_their_audio(self, tmp_path):
+        sample_rate = 50
+        _write_constant_blocks_wav(tmp_path / "system.wav", sample_rate, [(100.0, 0.0)])
+        transcript = TranscriptResult(
+            segments=[_seg("Voix 1", 0.0), _seg("OTHER", 30.0), _seg("Voix 2", 40.0), _seg("OTHER", 90.0)],
+            duration=100.0,
+        )
+        fake_embedder = mock.MagicMock()
+        fake_embedder.embed_file.side_effect = [[0.1, 0.1], [0.2, 0.2]]
+
+        result = cluster_embeddings_for(tmp_path, transcript, mock.MagicMock(return_value=fake_embedder))
+
+        assert result == {"Voix 1": [0.1, 0.1], "Voix 2": [0.2, 0.2]}

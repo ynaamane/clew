@@ -5,9 +5,11 @@ from __future__ import annotations
 import logging
 import re
 import select
+import shutil
 import signal
 import sys
 import termios
+import threading
 import time
 import tty
 import unicodedata
@@ -18,6 +20,7 @@ import click
 
 from clew.config import Config
 from clew.correction import correct_transcript
+from clew.library import in_progress_reason, is_temporary_recording_file
 from clew.progress import (
     DownloadProgressEvent,
     JsonProgress,
@@ -25,6 +28,7 @@ from clew.progress import (
     download_event_fraction,
     format_download_progress,
 )
+from clew.speakers.persisted import SPEAKER_EMBEDDINGS_FILENAME
 from clew.summarization import create_summarizer
 from clew.summarization.anchoring import anchor_summary_claims
 from clew.summarization.anchors_output import save_anchors
@@ -42,7 +46,9 @@ def _progress_class(config: Config) -> type:
 
 
 def _check_audio_silence(audio_path: Path) -> None:
-    """Check if the recorded audio is silent and warn the user."""
+    """Stop when the whole recording is silent, the signature of a missing Screen Recording permission.
+
+    A file that merely starts quietly passes: only a peak of ~0 across every sample counts."""
     try:
         import numpy as np
         import soundfile as sf
@@ -50,11 +56,14 @@ def _check_audio_silence(audio_path: Path) -> None:
         return  # Skip check if deps not available
 
     try:
-        # Read up to 5 seconds
-        info = sf.info(audio_path)
-        frames_to_read = min(int(info.samplerate * 5), info.frames)
-        data, _ = sf.read(audio_path, frames=frames_to_read, dtype="float32")
-        peak = float(np.max(np.abs(data)))
+        with sf.SoundFile(audio_path) as audio_file:
+            if audio_file.frames == 0:
+                return
+            peak = 0.0
+            for block in audio_file.blocks(blocksize=audio_file.samplerate * 10, dtype="float32"):
+                peak = max(peak, float(np.max(np.abs(block))))
+                if peak >= 1e-6:
+                    break
     except Exception:
         return  # Don't block pipeline on check failure
 
@@ -135,16 +144,19 @@ def _get_output_audio_dir(config: Config, out_dir: Path) -> Path:
     return audio_dir
 
 
+_DATED_MEETING_PREFIX_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}_\d{4})(?:_.*)?$")
+
+
 def _rename_output_dir(directory: Path, title_slug: str) -> Path:
     """Append title slug to directory name. Returns the new path, or the
     original if renaming isn't safely possible (e.g. the target already
     exists with content, or the directory lives outside a renamable tree)."""
     base_name = directory.name
-    if match := re.match(r"^(\d{4}-\d{2}-\d{2}_\d{4})_\d+$", base_name):
+    if match := _DATED_MEETING_PREFIX_RE.match(base_name):
         base_name = match.group(1)
     new_dir = directory.parent / f"{base_name}_{title_slug}"
     suffix = 2
-    while new_dir.exists() and any(new_dir.iterdir()):
+    while new_dir != directory and new_dir.exists() and any(new_dir.iterdir()):
         new_dir = directory.parent / f"{base_name}_{title_slug}-{suffix}"
         suffix += 1
     try:
@@ -183,6 +195,21 @@ def _create_recorder(config: Config):
 
 def _create_transcriber(config: Config, progress=None):
     """Create the configured transcriber (whisperx default, or canary_mlx for the A/B pilot)."""
+    if config.transcription.engine == "qwen_mlx":
+        from clew.transcription.engine_progress import EngineProgress
+        from clew.transcription.qwen_mlx_transcriber import QwenMlxTranscriber
+
+        progress = EngineProgress(progress)
+        try:
+            transcriber = QwenMlxTranscriber(
+                config.transcription, config.diarization, progress=progress, qwen_config=config.qwen_mlx
+            )
+        except ValueError as error:
+            click.echo(f"Error: {error}", err=True)
+            raise SystemExit(1) from None
+        progress.engine_detail = f"Moteur : {transcriber.engine}"
+        return transcriber
+
     if config.transcription.engine == "canary_mlx":
         from clew.transcription.canary_mlx_transcriber import CanaryMlxTranscriber, is_available
 
@@ -196,15 +223,16 @@ def _create_transcriber(config: Config, progress=None):
             raise SystemExit(1)
         return CanaryMlxTranscriber(config.transcription, config.canary, progress=progress)
 
+    from clew.transcription.engine_progress import EngineProgress
     from clew.transcription.whisperx_transcriber import WhisperXTranscriber
 
+    progress = EngineProgress(progress)
+    progress.engine_detail = f"Moteur : WhisperX local / {config.transcription.model}"
     diar_config = config.diarization if config.diarization.enabled else None
     return WhisperXTranscriber(config.transcription, diar_config, progress=progress)
 
 
 _OWNER_SPEAKER_LABEL = "Owner"
-
-SPEAKER_EMBEDDINGS_FILENAME = "speaker_embeddings.json"
 
 
 def _find_dual_tracks(audio_path: Path) -> tuple[Path, Path] | None:
@@ -368,49 +396,74 @@ def _merge_dual_track_results(system_result, mic_result, mic_offset: float):
         [*shifted_system.segments, *tagged_mic.segments],
         key=lambda seg: seg.start,
     )
-    return replace(system_result, segments=all_segments, duration=duration)
+    language = _dominant_language(system_result, mic_result)
+    return replace(system_result, segments=all_segments, duration=duration, language=language)
 
 
-def _relabel_speakers_with_voiceprints_and_assignments(result, cluster_embeddings: dict[str, list[float]]) -> tuple:
-    """Rename diarized cluster labels (e.g. SPEAKER_00) to enrolled names where
-    matched, and also report which (cluster, name) pairs were actually matched --
-    never an "Unknown-N" placeholder -- for speaker_embeddings.json to persist."""
+def _dominant_language(*results) -> str:
+    """The language that carries the most text across the tracks; the earlier track wins a tie, and a
+    track that said nothing never outvotes one that did."""
+    characters_by_language: dict[str, int] = {}
+    for result in results:
+        if result.language:
+            spoken = sum(len(seg.text) for seg in result.segments)
+            characters_by_language[result.language] = characters_by_language.get(result.language, 0) + spoken
+    return max(characters_by_language, key=characters_by_language.get, default="")
+
+
+def _relabel_speakers_with_voice_identities(result, cluster_embeddings: dict[str, list[float]]) -> tuple:
+    """Rename each diarized cluster to the enrolled voice it matches, or to a stable
+    "Voix N" when it matches nobody, and return the per-cluster identities so
+    speaker_embeddings.json can record what every label stands for."""
     from dataclasses import replace
 
     from clew.speakers.base import VoiceprintDB
-    from clew.speakers.matching import assign_speaker_names
+    from clew.speakers.matching import resolve_clusters
 
-    if not isinstance(cluster_embeddings, dict) or not cluster_embeddings:
+    if not isinstance(cluster_embeddings, dict):
         return result, {}
 
-    db = VoiceprintDB.load()
-    if not db.voiceprints:
+    first_speech: dict[str, float] = {}
+    for seg in result.segments:
+        if seg.speaker is not None:
+            first_speech[seg.speaker] = min(seg.start, first_speech.get(seg.speaker, seg.start))
+    if not cluster_embeddings and not first_speech:
         return result, {}
 
-    assignments = assign_speaker_names(cluster_embeddings, db)
-    matched_assignments = {cluster: name for cluster, name in assignments.items() if not name.startswith("Unknown-")}
-    relabeled_segments = [replace(seg, speaker=assignments.get(seg.speaker, seg.speaker)) for seg in result.segments]
-    return replace(result, segments=relabeled_segments), matched_assignments
+    identities = resolve_clusters(cluster_embeddings, VoiceprintDB.load(), first_speech)
+
+    def label_of(raw: str | None) -> str | None:
+        return identities[raw].label if raw in identities else raw
+
+    relabeled_segments = [
+        replace(
+            seg,
+            speaker=label_of(seg.speaker),
+            words=[replace(w, speaker=label_of(w.speaker)) for w in seg.words],
+        )
+        for seg in result.segments
+    ]
+    return replace(result, segments=relabeled_segments), identities
 
 
-def _write_speaker_embeddings(
-    meeting_dir: Path, cluster_embeddings: dict[str, list[float]], assignments: dict[str, str]
-) -> None:
+def _write_speaker_embeddings(meeting_dir: Path, cluster_embeddings: dict[str, list[float]], identities: dict) -> None:
     """ADD-only: never overwrites an existing speaker_embeddings.json -- run_reprocess
     is the one explicit-rewrite path, and it unlinks the file itself before
-    re-running (see run_reprocess). Writes nothing when there are no cluster
-    embeddings to persist, or when cluster_embeddings isn't really a dict (a
-    loosely mocked transcriber's default attribute, in tests)."""
+    re-running (see run_reprocess). Writes nothing when nothing was diarized, or
+    when cluster_embeddings isn't really a dict (a loosely mocked transcriber's
+    default attribute, in tests)."""
     import json
 
-    if not isinstance(cluster_embeddings, dict) or not cluster_embeddings:
+    from clew.speakers.persisted import build_payload
+
+    if not isinstance(cluster_embeddings, dict) or not (cluster_embeddings or identities):
         return
 
     out_path = meeting_dir / SPEAKER_EMBEDDINGS_FILENAME
     if out_path.exists():
         return
 
-    out_path.write_text(json.dumps({"version": 1, "clusters": cluster_embeddings, "assignments": assignments}))
+    out_path.write_text(json.dumps(build_payload(cluster_embeddings, identities)))
 
 
 def _transcribe_and_identify(transcriber, audio_path: Path, out_dir: Path):
@@ -421,8 +474,8 @@ def _transcribe_and_identify(transcriber, audio_path: Path, out_dir: Path):
     output at different directories)."""
     result = transcriber.transcribe(audio_path)
     cluster_embeddings = transcriber.last_speaker_embeddings
-    relabeled, assignments = _relabel_speakers_with_voiceprints_and_assignments(result, cluster_embeddings)
-    _write_speaker_embeddings(out_dir, cluster_embeddings, assignments)
+    relabeled, identities = _relabel_speakers_with_voice_identities(result, cluster_embeddings)
+    _write_speaker_embeddings(out_dir, cluster_embeddings, identities)
     return relabeled
 
 
@@ -431,7 +484,61 @@ def _transcribe_dual_track(transcriber, system_path: Path, mic_path: Path, mic_o
     system_result = _transcribe_and_identify(transcriber, system_path, out_dir)
     mic_result = transcriber.transcribe(mic_path, diarize=False)
     mic_result = gate_silent_mic_segments(mic_result, mic_path)
+    mic_result = _set_aside_mic_bleed(system_result, mic_result, system_path, mic_path, mic_offset, out_dir)
     return _merge_dual_track_results(system_result, mic_result, mic_offset)
+
+
+def _set_aside_mic_bleed(
+    system_result, mic_result, system_path: Path, mic_path: Path, mic_offset: float, out_dir: Path
+):
+    """Move mic lines that are the remote voices leaking into the microphone out of the
+    transcript and into mic_bleed.json, so nothing is lost and the Owner label stays honest."""
+    import json
+
+    from clew.transcription.mic_bleed import BLEED_FILENAME, split_mic_bleed
+
+    sidecar_path = out_dir / BLEED_FILENAME
+    sidecar_path.unlink(missing_ok=True)
+    kept_result, dropped = split_mic_bleed(mic_result, system_result, mic_path, system_path, mic_offset)
+    if dropped:
+        sidecar_path.write_text(json.dumps({"version": 1, "count": len(dropped), "lines": dropped}, ensure_ascii=False))
+    return kept_result
+
+
+LEGACY_SPEAKER_LABELS_FILENAME = "speaker_labels.json"
+
+
+def _with_diarization_disabled(config: Config) -> Config:
+    from dataclasses import replace
+
+    return replace(config, diarization=replace(config.diarization, enabled=False))
+
+
+def _announce_voice_status(status: str) -> None:
+    from clew.speakers.voice_model import STATUS_MODEL_MISSING, STATUS_NO_TOKEN
+
+    if status == STATUS_NO_TOKEN:
+        click.echo("Voice recognition skipped: no Hugging Face token configured.", err=True)
+    elif status == STATUS_MODEL_MISSING:
+        click.echo(
+            "Voice recognition skipped: the diarization model is not installed. "
+            "Run: bash scripts/setup-voice-models.sh",
+            err=True,
+        )
+
+
+def _voices_info(status: str, result) -> dict:
+    from clew.speakers.voice_model import STATUS_READY
+
+    if status != STATUS_READY:
+        return {"status": status}
+    told_apart = {seg.speaker for seg in result.segments if seg.speaker and seg.speaker != _OWNER_SPEAKER_LABEL}
+    return {"status": "ok", "speakers": len(told_apart)}
+
+
+def _announce_engine_notice(config: Config) -> None:
+    if config.engine_notice:
+        click.echo(config.engine_notice, err=True)
 
 
 def _download_summarization_model(
@@ -467,9 +574,13 @@ def _format_output(config: Config, transcript_result, summary_text: str | None =
         return tx, sm
 
 
+_LIGATURES = str.maketrans({"œ": "oe", "æ": "ae", "ß": "ss"})
+
+
 def _slugify(text: str, max_length: int = 50) -> str:
     """Convert text to a filesystem-safe slug."""
-    slug = text.lower().strip()
+    slug = text.lower().strip().translate(_LIGATURES)
+    slug = unicodedata.normalize("NFKD", slug)
     slug = re.sub(r"[^a-z0-9\s-]", "", slug)
     slug = re.sub(r"[\s]+", "-", slug)
     slug = re.sub(r"-+", "-", slug)
@@ -663,6 +774,7 @@ def run_warmup(config: Config) -> None:
     hf_token_warning = config.diarization.enabled and not config.diarization.hf_token
     local_sum = config.summarization.enabled and config.summarization.backend == "local"
 
+    _announce_engine_notice(config)
     with _progress_class(config)(
         diarize=False,
         summarize=False,
@@ -736,6 +848,7 @@ def run_summarize(config: Config, transcript_file: str) -> None:
     transcript_path = Path(transcript_file).resolve()
     transcript_text = transcript_path.read_text()
     language = _detect_transcript_language(transcript_text)
+    summary_input = _transcript_text_for_summary(transcript_path, transcript_text)
 
     try:
         summarizer = create_summarizer(config)
@@ -787,12 +900,12 @@ def run_summarize(config: Config, transcript_file: str) -> None:
                     )
                     raise SystemExit(1) from None
             try:
-                summary = summarizer.summarize(transcript_text, language=language)
+                summary = summarizer.summarize(summary_input, language=language)
             except SummarizationContextError as exc:
                 progress.fail("summarizing")
                 click.echo(f"Error: {exc}", err=True)
                 raise SystemExit(1) from None
-            ungrounded_names = find_ungrounded_names(summary, transcript_text)
+            ungrounded_names = find_ungrounded_names(summary, summary_input)
             title_slug = _generate_title_slug(summary, summarizer)
             progress.complete("summarizing")
     finally:
@@ -810,7 +923,7 @@ def run_summarize(config: Config, transcript_file: str) -> None:
     summary_path = out_dir / f"summary.{ext}"
     summary_path.write_text(summary_md)
 
-    save_anchors(anchor_summary_claims(summary, transcript_text), out_dir)
+    save_anchors(anchor_summary_claims(summary, _transcript_text_for_anchoring(transcript_path)), out_dir)
 
     for candidate in ("recording.wav", "system.wav"):
         audio_path = out_dir / candidate
@@ -842,9 +955,25 @@ def _do_transcribe_and_summarize(
     audio_path: Path,
     out_dir: Path,
     summarize: bool = True,
-) -> None:
-    """Shared logic for transcribe + optional summarize."""
-    diar_enabled = config.diarization.enabled and bool(config.diarization.hf_token)
+) -> Path:
+    """Shared logic for transcribe + optional summarize. Returns the folder the meeting ended up in."""
+    import json
+
+    input_choice = out_dir / "transcription_input.json"
+    input_mode = json.loads(input_choice.read_text()).get("mode") if input_choice.exists() else "dual"
+    if input_mode not in ("mixed", "dual"):
+        raise ValueError("Invalid transcription input mode; expected mixed or dual")
+    if input_mode == "mixed":
+        audio_path = audio_path.parent / "recording.wav"
+        if not audio_path.is_file():
+            raise FileNotFoundError("The selected mixed recording.wav is missing")
+
+    from clew.speakers.voice_model import STATUS_READY, voice_recognition_status
+
+    voices_status = voice_recognition_status(config.diarization)
+    diar_enabled = voices_status == STATUS_READY
+    if config.diarization.enabled and not diar_enabled:
+        config = _with_diarization_disabled(config)
     sum_enabled = summarize and config.summarization.enabled
     correction_enabled = config.correction.enabled
 
@@ -861,6 +990,8 @@ def _do_transcribe_and_summarize(
     local_sum = sum_enabled and config.summarization.backend == "local"
     needs_llm = sum_enabled or correction_enabled
 
+    _announce_engine_notice(config)
+    _announce_voice_status(voices_status)
     with _progress_class(config)(
         diarize=diar_enabled,
         summarize=sum_enabled,
@@ -875,13 +1006,23 @@ def _do_transcribe_and_summarize(
             )
             raise SystemExit(1) from None
 
-        dual_tracks = _find_dual_tracks(audio_path)
+        dual_tracks = _find_dual_tracks(audio_path) if input_mode == "dual" else None
+        mic_only = None
         if dual_tracks:
             system_path, mic_path = dual_tracks
             mic_offset = _read_mic_start_offset(audio_path)
             result = _transcribe_dual_track(transcriber, system_path, mic_path, mic_offset, out_dir)
+            from clew.transcription.track_activity import is_mic_only
+
+            mic_only = is_mic_only(system_path)
         else:
             result = _transcribe_and_identify(transcriber, audio_path, out_dir)
+            from clew.transcription.mic_bleed import BLEED_FILENAME
+
+            (out_dir / BLEED_FILENAME).unlink(missing_ok=True)
+        voices_info = _voices_info(voices_status, result)
+
+        (out_dir / LEGACY_SPEAKER_LABELS_FILENAME).unlink(missing_ok=True)
 
         summarizer = None
         if needs_llm:
@@ -906,6 +1047,14 @@ def _do_transcribe_and_summarize(
             ext = "json" if config.output.format == "json" else "md"
             transcript_path = out_dir / f"transcript.{ext}"
             transcript_path.write_text(transcript_str)
+            engine = getattr(transcriber, "engine", None)
+            if not isinstance(engine, str):
+                engine = f"{config.transcription.engine} / {config.transcription.model}"
+            engine_info = {"engine": engine, "fallback_used": False, "voices": voices_info}
+            if mic_only is not None:
+                engine_info["mic_only"] = mic_only
+            (out_dir / "transcription_engine.json").write_text(json.dumps(engine_info))
+            progress.set_detail("transcribing", f"Moteur : {engine}")
 
             # Generate envelope for timeline visualization
             _generate_and_save_envelope(audio_path, out_dir)
@@ -1026,6 +1175,15 @@ def _do_transcribe_and_summarize(
             audio_path.parent.rmdir()
         click.echo(f"Recording deleted (keep_recording=false): {audio_path}")
 
+    try:
+        from clew.library import refresh_index_if_present
+
+        refresh_index_if_present(config.output.resolved_dir, out_dir)
+    except Exception:
+        logging.getLogger(__name__).debug("Could not refresh the meeting index", exc_info=True)
+
+    return out_dir
+
 
 _AUDIO_EXTENSIONS = {".wav", ".mp3", ".m4a", ".flac", ".ogg", ".webm"}
 # Video containers whose audio track ffmpeg/WhisperX can decode (e.g. meeting recordings).
@@ -1038,8 +1196,8 @@ def _find_audio(directory: Path) -> Path | None:
     recording = directory / "recording.wav"
     if recording.exists():
         return recording
-    for f in directory.iterdir():
-        if f.is_file() and f.suffix.lower() in _MEDIA_EXTENSIONS:
+    for f in sorted(directory.iterdir()):
+        if f.is_file() and f.suffix.lower() in _MEDIA_EXTENSIONS and not is_temporary_recording_file(f):
             return f
     return None
 
@@ -1069,6 +1227,7 @@ def run_resume(config: Config, directory: str) -> None:
         click.echo(f"Error: {dir_path} is not a directory.", err=True)
         raise SystemExit(1)
 
+    _restore_stashed_outputs(dir_path)
     audio = _resolve_retained_audio(config, dir_path)
     transcript = _find_transcript(dir_path)
     summary = _find_summary(dir_path)
@@ -1096,11 +1255,26 @@ def run_resume(config: Config, directory: str) -> None:
         _do_transcribe_and_summarize(config, audio, dir_path)
 
 
+def _validated_voice_name(name: str) -> str:
+    from clew.speakers.naming import clean_voice_name, reserved_name_error
+
+    cleaned = clean_voice_name(name)
+    if not cleaned:
+        click.echo("Error: --name cannot be empty.", err=True)
+        raise SystemExit(1)
+    reserved = reserved_name_error(cleaned)
+    if reserved:
+        click.echo(f"Error: {reserved}", err=True)
+        raise SystemExit(1)
+    return cleaned
+
+
 def run_enroll(config: Config, name: str, audio_file: str) -> None:
     """Enroll a speaker's voiceprint from a short reference clip."""
     from clew.speakers.base import VoiceprintDB
     from clew.speakers.embedding import SpeakerEmbedder
 
+    name = _validated_voice_name(name)
     if not config.diarization.hf_token:
         click.echo(
             "Error: Enrollment requires a HuggingFace token (same one diarization uses).\n"
@@ -1128,18 +1302,26 @@ def run_enroll(config: Config, name: str, audio_file: str) -> None:
 
 
 def _load_persisted_cluster_embedding(meeting_dir: Path, cluster: str) -> list[float] | None:
-    """The vector speaker_embeddings.json already holds for `cluster`, if that file
-    exists and has it -- the no-re-embed, no-token path run_enroll_cluster prefers."""
-    import json
+    """The vector speaker_embeddings.json already holds for `cluster` -- given as the raw
+    diarization id or as the label the transcript shows -- if that file exists and has it:
+    the no-re-embed, no-token path run_enroll_cluster prefers."""
+    from clew.speakers.persisted import raw_cluster_for, read_persisted
 
-    persisted_path = meeting_dir / SPEAKER_EMBEDDINGS_FILENAME
-    if not persisted_path.exists():
+    persisted = read_persisted(meeting_dir)
+    raw = raw_cluster_for(persisted, cluster)
+    if persisted is None or raw is None:
         return None
-    try:
-        data = json.loads(persisted_path.read_text())
-    except (OSError, ValueError):
-        return None
-    return data.get("clusters", {}).get(cluster)
+    return persisted.clusters.get(raw)
+
+
+def _visible_label_for_cluster(meeting_dir: Path, cluster: str, speakers_present: list[str]) -> str | None:
+    if cluster in speakers_present:
+        return cluster
+    from clew.speakers.persisted import read_persisted
+
+    persisted = read_persisted(meeting_dir)
+    label = persisted.identities.get(cluster, {}).get("label") if persisted else None
+    return label if label in speakers_present else None
 
 
 def _resolve_cluster_embedding(config: Config, meeting_dir: Path, transcript, cluster: str) -> tuple:
@@ -1205,10 +1387,7 @@ def run_enroll_cluster(config: Config, directory: str, cluster: str, name: str) 
         click.echo(f"Error: {dir_path} is not a directory.", err=True)
         raise SystemExit(1)
 
-    name = name.strip()
-    if not name:
-        click.echo("Error: --name cannot be empty.", err=True)
-        raise SystemExit(1)
+    name = _validated_voice_name(name)
 
     try:
         transcript = load_transcript_result(dir_path)
@@ -1217,13 +1396,15 @@ def run_enroll_cluster(config: Config, directory: str, cluster: str, name: str) 
         raise SystemExit(1) from None
 
     speakers_present = sorted({seg.speaker for seg in transcript.segments if seg.speaker is not None})
-    if cluster not in speakers_present:
+    visible_label = _visible_label_for_cluster(dir_path, cluster, speakers_present)
+    if visible_label is None:
         present = ", ".join(speakers_present) if speakers_present else "(none)"
         click.echo(
             f"Error: cluster '{cluster}' not found in {dir_path}. Speakers present: {present}",
             err=True,
         )
         raise SystemExit(1)
+    cluster = visible_label
 
     embedding, source_desc = _resolve_cluster_embedding(config, dir_path, transcript, cluster)
 
@@ -1235,6 +1416,56 @@ def run_enroll_cluster(config: Config, directory: str, cluster: str, name: str) 
     plural = "" if sample_count == 1 else "s"
     click.echo(
         f"Enrolled '{name}' from cluster {cluster} of {dir_path} ({sample_count} sample{plural} now, {source_desc})"
+    )
+
+
+def run_name_voice(config: Config, directory: str, label: str, name: str) -> None:
+    """Give an unnamed voice ("Voix N") of an already-transcribed meeting its real name:
+    enroll the meeting's stored vector for that voice, then rewrite only that label's
+    speaker headers in the transcript. Every other label, Owner included, is left alone."""
+    from clew.speakers.base import VoiceprintDB
+    from clew.speakers.enrollment_suggest import _find_transcript_file, load_transcript_result
+    from clew.speakers.naming import UNRESOLVED_VOICE_LABEL_RE
+    from clew.speakers.voice_naming import record_voice_named, rename_label_in_transcript
+
+    dir_path = Path(directory).resolve()
+    if not dir_path.is_dir():
+        click.echo(f"Error: {dir_path} is not a directory.", err=True)
+        raise SystemExit(1)
+
+    name = _validated_voice_name(name)
+
+    try:
+        transcript = load_transcript_result(dir_path)
+    except FileNotFoundError as exc:
+        click.echo(f"Error: {exc}", err=True)
+        raise SystemExit(1) from None
+
+    speakers_present = sorted({seg.speaker for seg in transcript.segments if seg.speaker is not None})
+    if label not in speakers_present or not UNRESOLVED_VOICE_LABEL_RE.fullmatch(label):
+        present = ", ".join(speakers_present) if speakers_present else "(none)"
+        click.echo(
+            f"Error: '{label}' is not an unnamed voice of {dir_path}. Speakers present: {present}",
+            err=True,
+        )
+        raise SystemExit(1)
+
+    embedding, source_desc = _resolve_cluster_embedding(config, dir_path, transcript, label)
+
+    db = VoiceprintDB.load()
+    db.upsert(name, embedding)
+    db.save()
+
+    transcript_path = _find_transcript_file(dir_path)
+    renamed = rename_label_in_transcript(transcript_path, label, name)
+    record_voice_named(dir_path, label, name)
+
+    sample_count = next((len(vp.embeddings) for vp in db.voiceprints if vp.name == name), 1)
+    plural = "" if sample_count == 1 else "s"
+    click.echo(
+        f"Named '{label}' as '{name}' in {dir_path} "
+        f"({renamed} speaker header{'' if renamed == 1 else 's'} rewritten, "
+        f"{sample_count} sample{plural} now, {source_desc})"
     )
 
 
@@ -1306,14 +1537,35 @@ def run_watch(config: Config, sustained_seconds: float) -> None:
     run_pipeline(config)
 
 
+def _separate_audio_folder(config: Config, directory: Path) -> Path | None:
+    if not config.output.uses_separate_audio_dir:
+        return None
+    candidate = config.output.resolved_audio_dir / directory.name
+    if candidate != directory and candidate.is_dir():
+        return candidate
+    return None
+
+
 def _resolve_retained_audio(config: Config, directory: Path) -> Path | None:
     """Find retained audio for a meeting directory, checking a separate audio_dir if configured."""
     audio = _find_audio(directory)
-    if audio is None and config.output.uses_separate_audio_dir:
-        candidate = config.output.resolved_audio_dir / directory.name
-        if candidate != directory and candidate.is_dir():
+    if audio is None:
+        candidate = _separate_audio_folder(config, directory)
+        if candidate is not None:
             audio = _find_audio(candidate)
     return audio
+
+
+def _announce_untranscribed_kept(directories: list[Path]) -> None:
+    if not directories:
+        return
+    click.echo(
+        f"Kept the audio of {len(directories)} meeting(s) with no transcript yet "
+        "(it is the only copy). Pass --include-untranscribed to purge them too:"
+    )
+    for directory in directories:
+        click.echo(f"  {directory.name}")
+    click.echo()
 
 
 def run_reprocess(config: Config, directory: str) -> None:
@@ -1334,13 +1586,83 @@ def run_reprocess(config: Config, directory: str) -> None:
         )
         raise SystemExit(1)
 
-    for existing in (_find_transcript(dir_path), _find_summary(dir_path)):
-        if existing is not None:
-            existing.unlink()
-    (dir_path / SPEAKER_EMBEDDINGS_FILENAME).unlink(missing_ok=True)
+    _restore_stashed_outputs(dir_path)
+    _stash_outputs_for_reprocess(dir_path)
 
     click.echo(f"Reprocessing from: {audio}\n")
-    _do_transcribe_and_summarize(config, audio, dir_path)
+    previous_sigterm = _raise_on_sigterm_while_reprocessing()
+    try:
+        finished_in = _do_transcribe_and_summarize(config, audio, dir_path)
+    except BaseException:
+        _restore_stashed_outputs(dir_path)
+        raise
+    finally:
+        _restore_sigterm(previous_sigterm)
+    _discard_stash(finished_in if isinstance(finished_in, Path) else dir_path)
+
+
+_REPROCESS_STASH_DIRNAME = ".before-reprocess"
+
+
+def _outputs_replaced_by_reprocess() -> tuple[str, ...]:
+    from clew.transcription.mic_bleed import BLEED_FILENAME
+
+    return (
+        "transcript.md",
+        "transcript.json",
+        "summary.md",
+        "summary.json",
+        SPEAKER_EMBEDDINGS_FILENAME,
+        "anchors.json",
+        BLEED_FILENAME,
+        "transcription_engine.json",
+    )
+
+
+def _stash_outputs_for_reprocess(directory: Path) -> None:
+    stash = directory / _REPROCESS_STASH_DIRNAME
+    stash.mkdir(exist_ok=True)
+    for name in _outputs_replaced_by_reprocess():
+        source = directory / name
+        if source.exists():
+            source.replace(stash / name)
+
+
+def _restore_stashed_outputs(directory: Path) -> None:
+    """Put the pre-reprocess outputs back, discarding whatever a failed run left under the same names.
+
+    A stash that holds nothing means there was nothing to protect, so the new run's partial
+    output is left alone."""
+    stash = directory / _REPROCESS_STASH_DIRNAME
+    if not stash.is_dir():
+        return
+    names = _outputs_replaced_by_reprocess()
+    kept = [name for name in names if (stash / name).exists()]
+    if kept:
+        for name in names:
+            (directory / name).unlink(missing_ok=True)
+        for name in kept:
+            (stash / name).replace(directory / name)
+    shutil.rmtree(stash, ignore_errors=True)
+
+
+def _discard_stash(directory: Path) -> None:
+    shutil.rmtree(directory / _REPROCESS_STASH_DIRNAME, ignore_errors=True)
+
+
+def _raise_on_sigterm_while_reprocessing():
+    if threading.current_thread() is not threading.main_thread():
+        return None
+
+    def on_sigterm(signum, frame):
+        raise SystemExit(128 + signum)
+
+    return signal.signal(signal.SIGTERM, on_sigterm)
+
+
+def _restore_sigterm(previous) -> None:
+    if previous is not None:
+        signal.signal(signal.SIGTERM, previous)
 
 
 _SUMMARY_MD_HEADER = "# Meeting Summary\n\n"
@@ -1387,6 +1709,17 @@ def _load_transcript_result_from_json(text: str):
         for seg in data.get("segments", [])
     ]
     return TranscriptResult(segments=segments, language=data.get("language", ""), duration=data.get("duration", 0.0))
+
+
+def _transcript_text_for_summary(transcript_path: Path, content: str) -> str:
+    """What the summarizer reads: a markdown transcript as the file holds it, a JSON one as the plain
+    text of its segments, the same input _do_transcribe_and_summarize gives it."""
+    if transcript_path.suffix != ".json":
+        return content
+    try:
+        return _load_transcript_result_from_json(content).full_text
+    except (ValueError, KeyError, TypeError):
+        return content
 
 
 def _transcript_text_for_anchoring(transcript_path: Path) -> str:
@@ -1475,7 +1808,13 @@ def run_backfill(config: Config, directory: str | None = None) -> None:
         click.echo(_backfill_directory(config, dir_path))
 
 
-def run_purge(config: Config, older_than_days: int | None, purge_all: bool, dry_run: bool) -> None:
+def run_purge(
+    config: Config,
+    older_than_days: int | None,
+    purge_all: bool,
+    dry_run: bool,
+    include_untranscribed: bool = False,
+) -> None:
     """Delete retained audio according to the retention policy (keep-N-days, forever, or --all)."""
     effective_days = config.output.retention_days if older_than_days is None else older_than_days
 
@@ -1493,16 +1832,21 @@ def run_purge(config: Config, older_than_days: int | None, purge_all: bool, dry_
         return
 
     eligible: list[tuple[Path, Path]] = []
+    kept_untranscribed: list[Path] = []
     for directory in sorted(d for d in base.iterdir() if d.is_dir()):
         audio = _resolve_retained_audio(config, directory)
         if audio is None:
             continue
-        if purge_all:
-            eligible.append((directory, audio))
+        if not purge_all and (time.time() - audio.stat().st_mtime) / 86400 < effective_days:
             continue
-        age_days = (time.time() - audio.stat().st_mtime) / 86400
-        if age_days >= effective_days:
-            eligible.append((directory, audio))
+        if not include_untranscribed and _find_transcript(directory) is None:
+            kept_untranscribed.append(directory)
+            continue
+        if in_progress_reason(directory, _separate_audio_folder(config, directory)):
+            continue
+        eligible.append((directory, audio))
+
+    _announce_untranscribed_kept(kept_untranscribed)
 
     if not eligible:
         click.echo("No retained audio is eligible for purging.")

@@ -45,6 +45,11 @@ run_step "bin/ownscribe-audio is not stale" check_production_binary_is_current
 run_step "shellcheck rec.sh" bash -n rec.sh
 run_step "shellcheck swift/build-app.sh" bash -n swift/build-app.sh
 run_step "shellcheck swift/build.sh" bash -n swift/build.sh
+run_step "shellcheck scripts/setup-qwen-mlx.sh" bash -n scripts/setup-qwen-mlx.sh
+run_step "Qwen MLX venv matches its pinned versions" bash scripts/setup-qwen-mlx.sh --check
+run_step "shellcheck scripts/setup-voice-models.sh" bash -n scripts/setup-voice-models.sh
+run_step "shellcheck scripts/publication-gate.sh" bash -n scripts/publication-gate.sh
+run_step "publication gate (login, paths, secrets, employer terms, speaker names)" bash scripts/publication-gate.sh
 
 printf '\n'
 if [[ ${#FAILURES[@]} -eq 0 ]]; then

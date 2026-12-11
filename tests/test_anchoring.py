@@ -404,6 +404,7 @@ def test_pipeline_passes_a_timestamped_transcript_not_flat_text(output_format):
         mock.patch.object(pipeline, "_generate_title_slug", return_value="lambda"),
         mock.patch.object(pipeline, "_create_transcriber", return_value=fake_transcriber),
         mock.patch.object(pipeline, "_generate_and_save_envelope"),
+        mock.patch("clew.summarization.llama_cpp_summarizer._ensure_model"),
     ):
         out_dir = Path(tmp)
         audio = out_dir / "recording.wav"

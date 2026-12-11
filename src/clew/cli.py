@@ -415,6 +415,12 @@ def resume(
 @click.option("--model", default=None, help="Whisper model size (tiny, base, small, medium, large-v3).")
 @click.option("--language", default=None, help="Language code for transcription (e.g. en, de, fr).")
 @click.option("--template", default=None, help="Summarization template (meeting, lecture, brief, or custom).")
+@click.option(
+    "--local-model",
+    type=click.Choice(["medium", "qwen3-asr-0.6b", "qwen3-asr-1.7b"]),
+    default=None,
+    help="Transcribe with this local model, whatever engine the config selects.",
+)
 @click.pass_context
 def reprocess(
     ctx: click.Context,
@@ -423,6 +429,7 @@ def reprocess(
     model: str | None,
     language: str | None,
     template: str | None,
+    local_model: str | None,
 ) -> None:
     """Force a full re-transcribe+summarize from retained audio, even if output already exists."""
     config = ctx.obj["config"]
@@ -430,6 +437,10 @@ def reprocess(
         config.diarization.enabled = True
     if model:
         config.transcription.model = model
+    if local_model:
+        config.engine_notice = None
+        config.transcription.engine = "qwen_mlx" if local_model in ("qwen3-asr-0.6b", "qwen3-asr-1.7b") else "whisperx"
+        config.transcription.model = local_model
     if language:
         config.transcription.language = language
     if template:
@@ -465,13 +476,28 @@ def backfill(ctx: click.Context, directory: str | None) -> None:
 )
 @click.option("--all", "purge_all", is_flag=True, help="Purge all retained audio regardless of age.")
 @click.option("--dry-run", is_flag=True, help="List what would be purged without deleting anything.")
+@click.option(
+    "--include-untranscribed",
+    is_flag=True,
+    help="Also purge the audio of meetings that have no transcript yet (it is the only copy).",
+)
 @click.pass_context
-def purge(ctx: click.Context, older_than_days: int | None, purge_all: bool, dry_run: bool) -> None:
-    """Delete retained audio according to the retention policy (keep-N-days, forever, or --all)."""
+def purge(
+    ctx: click.Context,
+    older_than_days: int | None,
+    purge_all: bool,
+    dry_run: bool,
+    include_untranscribed: bool,
+) -> None:
+    """Delete retained audio according to the retention policy (keep-N-days, forever, or --all).
+
+    A recording in progress and a meeting with no transcript are never touched unless
+    --include-untranscribed is given (the second case only).
+    """
     config = ctx.obj["config"]
     from clew.pipeline import run_purge
 
-    run_purge(config, older_than_days, purge_all, dry_run)
+    run_purge(config, older_than_days, purge_all, dry_run, include_untranscribed=include_untranscribed)
 
 
 @cli.command()
@@ -505,7 +531,11 @@ def list_speakers() -> None:
 
 @cli.command("enroll-cluster")
 @click.argument("directory", type=click.Path(exists=True, file_okay=False))
-@click.option("--cluster", required=True, help="Diarized cluster label to enroll (e.g. SPEAKER_00).")
+@click.option(
+    "--cluster",
+    required=True,
+    help='Voice to enroll, as the transcript shows it ("Voix 2") or its raw id (SPEAKER_00).',
+)
 @click.option("--name", required=True, help="Name to enroll this cluster's voice as.")
 @click.pass_context
 def enroll_cluster_cmd(ctx: click.Context, directory: str, cluster: str, name: str) -> None:
@@ -571,6 +601,21 @@ def _compute_mic_presence(config, dir_path: Path, transcript):
         emb, cluster_embeddings, db, threshold=DEFAULT_MATCH_THRESHOLD, start=start, end=end
     )
     return presence, None
+
+
+@cli.command("name-voice")
+@click.argument("directory", type=click.Path(exists=True, file_okay=False))
+@click.option("--label", required=True, help='Unnamed voice to name, as the transcript shows it (e.g. "Voix 2").')
+@click.option("--name", required=True, help="The person's name.")
+@click.pass_context
+def name_voice_cmd(ctx: click.Context, directory: str, label: str, name: str) -> None:
+    """Name one unrecognised voice of a transcribed meeting: enrolls its voiceprint so future
+    meetings recognise it, and rewrites only that voice's speaker headers in this transcript."""
+    config = ctx.obj["config"]
+
+    from clew.pipeline import run_name_voice
+
+    run_name_voice(config, directory, label, name)
 
 
 @cli.command("suggest-enrollment")
@@ -726,3 +771,13 @@ def _remove_targets(targets: list[tuple[str, str]]) -> None:
             click.echo(f"  Removed {label}: {path}")
         else:
             click.echo(f"  {label}: {path} — not found, skipping")
+
+
+def _register_library_commands() -> None:
+    from clew.library_cli import LIBRARY_COMMANDS
+
+    for command in LIBRARY_COMMANDS:
+        cli.add_command(command)
+
+
+_register_library_commands()

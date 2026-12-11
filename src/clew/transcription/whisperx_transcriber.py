@@ -204,12 +204,17 @@ class WhisperXTranscriber(Transcriber):
         if self._diarize_model is not None:
             return self._diarize_model
 
+        from clew.speakers.voice_model import diarization_snapshot_dir
+
+        snapshot = diarization_snapshot_dir()
+        local_model = {"model_name": str(snapshot)} if snapshot is not None else {}
         self._diarize_model = self._capture_download_output(
             step_key,
             "Loading diarization pipeline",
             DiarizationPipeline,
             token=self._diar_config.hf_token,
             device=_resolve_diarization_device(self._diar_config.device),
+            **local_model,
         )
         return self._diarize_model
 

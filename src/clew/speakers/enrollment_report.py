@@ -9,37 +9,26 @@ section exactly.
 from __future__ import annotations
 
 import json
-import re
 from datetime import UTC, datetime
 from pathlib import Path
 
-from clew.pipeline import _OWNER_SPEAKER_LABEL, SPEAKER_EMBEDDINGS_FILENAME
+from clew.pipeline import _OWNER_SPEAKER_LABEL
 from clew.speakers.cluster_audio import cluster_turns, select_cluster_spans, source_track_for
 from clew.speakers.mic_presence import MicPresence
+from clew.speakers.naming import UNRESOLVED_VOICE_LABEL_RE
+from clew.speakers.persisted import embeddings_by_label
 
 ENROLLMENT_REPORT_FILENAME = "enrollment_suggestions.json"
 
 _DEFAULT_MIN_ENROLLABLE_SECONDS = 10.0
-_SPEAKER_LABEL_RE = re.compile(r"^SPEAKER_\d+$")
-
-
-def _load_persisted_clusters(meeting_dir: Path) -> dict:
-    persisted_path = meeting_dir / SPEAKER_EMBEDDINGS_FILENAME
-    if not persisted_path.exists():
-        return {}
-    try:
-        data = json.loads(persisted_path.read_text())
-        return data.get("clusters", {})
-    except (OSError, ValueError):
-        return {}
 
 
 def _report_labels(transcript) -> list[str]:
-    """SPEAKER_NN labels (never an already-resolved name -- the regex only
-    matches unresolved diarization labels), plus Owner when it actually
+    """SPEAKER_NN and "Voix N" labels (never an already-resolved name -- the regex
+    only matches unresolved diarization labels), plus Owner when it actually
     appears in the transcript."""
     labels = sorted(
-        {seg.speaker for seg in transcript.segments if seg.speaker and _SPEAKER_LABEL_RE.match(seg.speaker)}
+        {seg.speaker for seg in transcript.segments if seg.speaker and UNRESOLVED_VOICE_LABEL_RE.fullmatch(seg.speaker)}
     )
     if any(seg.speaker == _OWNER_SPEAKER_LABEL for seg in transcript.segments):
         labels.append(_OWNER_SPEAKER_LABEL)
@@ -83,7 +72,7 @@ def build_enrollment_report(
 ) -> dict:
     """Produce exactly the frozen enrollment_suggestions.json schema (never
     write it -- write_enrollment_report does that)."""
-    persisted_clusters = _load_persisted_clusters(meeting_dir)
+    persisted_clusters = embeddings_by_label(meeting_dir)
 
     clusters_report = [
         _cluster_report_entry(transcript, meeting_dir, label, persisted_clusters, min_enrollable_seconds)

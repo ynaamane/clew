@@ -15,7 +15,7 @@ With no --clip/--reference, downloads and uses the public FEBLOC fallback
 clip (see fetch_fallback_clip.py) -- runnable with the bundled public clip
 alone, per the ticket's requirement. Pass --clip/--reference (reference in
 the same JSON shape fetch_fallback_clip.py writes) to run against a real,
-Yanis-provided meeting clip instead.
+maintainer-provided meeting clip instead.
 
 PRE-COMMITTED pass/fail (from the ticket, applied in decide_verdict()):
 Canary replaces Whisper as default ONLY if it wins WER-on-switch-spans by

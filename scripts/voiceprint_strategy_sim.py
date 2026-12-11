@@ -2,8 +2,8 @@
 """Measures MAX-per-sample vs CENTROID matching for multi-sample VoiceprintDB
 (2026-08-26, `1c6244c` -- speakers/matching.py's CENTROID choice).
 
-The real Kamal/Devon voiceprints that motivated this (TODO.md: "Kamal-print vs
-a Devon segment = 0.637, only 0.013 under the 0.65 threshold") were purged from
+The real Kim/Dana voiceprints that motivated this (TODO.md: "Kim-print vs
+a Dana segment = 0.637, only 0.013 under the 0.65 threshold") were purged from
 disk before this landed, so this is a synthetic 256-dim (pyannote community-1's
 embedding dimensionality) simulation calibrated to reproduce that same number:
 same-person sample-vs-sample cosine tuned to a realistic ~0.81 mean, and a
@@ -32,7 +32,7 @@ at no false-negative cost -- it still recovers from a merely noisy (not
 adversarial) own-sample exactly like MAX does. CENTROID wins on both axes.
 
 CAVEAT: this calibration is SYNTHETIC. A re-check against real embeddings,
-once Yanis has re-enrolled his 3 purged voiceprints, is a follow-up (tracked
+once the maintainer has re-enrolled the 3 purged voiceprints, is a follow-up (tracked
 in TODO.md) -- not done here.
 
 Not a test: this is an analysis/design-justification script, run manually,

@@ -37,7 +37,10 @@ language = ""             # empty = auto-detect (locked per-file from the first 
 initial_prompt = "__BILINGUAL_INITIAL_PROMPT__"
 # hotwords = ""           # comma-separated words to boost recognition (softer hint than initial_prompt)
 # cpu_threads = 0         # CTranslate2 threads; 0 = auto-detect (performance core count), or explicit positive int
-engine = "whisperx"
+engine = "whisperx"       # local engines: "whisperx", "qwen_mlx" (qwen3-asr-1.7b or 0.6b), "canary_mlx" (pilot)
+
+[qwen_mlx]
+python = "~/clew-qwen/.venv/bin/python"  # dedicated venv for the Qwen worker: bash scripts/setup-qwen-mlx.sh
 
 [canary]
 repo = "CogniSoftOrg/canary-1b-v2-mlx-bf16"
@@ -103,6 +106,11 @@ class TranscriptionConfig:
     hotwords: str = ""
     engine: str = "whisperx"
     cpu_threads: int = 0
+
+
+@dataclass
+class QwenMlxConfig:
+    python: str = "~/clew-qwen/.venv/bin/python"
 
 
 @dataclass
@@ -181,6 +189,7 @@ class Config:
     audio: AudioConfig = field(default_factory=AudioConfig)
     transcription: TranscriptionConfig = field(default_factory=TranscriptionConfig)
     canary: CanaryConfig = field(default_factory=CanaryConfig)
+    qwen_mlx: QwenMlxConfig = field(default_factory=QwenMlxConfig)
     diarization: DiarizationConfig = field(default_factory=DiarizationConfig)
     correction: CorrectionConfig = field(default_factory=CorrectionConfig)
     summarization: SummarizationConfig = field(default_factory=SummarizationConfig)
@@ -188,6 +197,7 @@ class Config:
     templates: dict[str, TemplateConfig] = field(default_factory=dict)
     speakers: SpeakersConfig = field(default_factory=SpeakersConfig)
     progress_mode: str = "tui"
+    engine_notice: str | None = None
 
     @classmethod
     def load(cls) -> Config:
@@ -242,6 +252,23 @@ def _validate_diarization_device(value: str) -> str:
     return value
 
 
+LOCAL_ENGINES = ("whisperx", "canary_mlx", "qwen_mlx")
+FALLBACK_ENGINE = "qwen_mlx"
+FALLBACK_MODEL = "qwen3-asr-1.7b"
+
+
+def _replace_unsupported_engine(config: Config) -> None:
+    engine = config.transcription.engine
+    if engine in LOCAL_ENGINES:
+        return
+    config.transcription.engine = FALLBACK_ENGINE
+    config.transcription.model = FALLBACK_MODEL
+    config.engine_notice = (
+        f"Warning: transcription engine {engine!r} is no longer supported; "
+        "using the local Qwen3-ASR 1.7B engine instead."
+    )
+
+
 def _merge_toml(config: Config, data: dict) -> Config:
     """Merge TOML data into config dataclass."""
     if "audio" in data:
@@ -255,11 +282,17 @@ def _merge_toml(config: Config, data: dict) -> Config:
                 if k == "cpu_threads":
                     v = _validate_cpu_threads(v)
                 setattr(config.transcription, k, v)
+        _replace_unsupported_engine(config)
 
     if "canary" in data:
         for k, v in data["canary"].items():
             if hasattr(config.canary, k):
                 setattr(config.canary, k, v)
+
+    if "qwen_mlx" in data:
+        for k, v in data["qwen_mlx"].items():
+            if hasattr(config.qwen_mlx, k):
+                setattr(config.qwen_mlx, k, v)
 
     if "diarization" in data:
         for k, v in data["diarization"].items():

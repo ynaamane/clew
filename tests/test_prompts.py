@@ -91,7 +91,7 @@ class TestResolveTemplate:
 
 class TestLanguageInstruction:
     """Item 7: the summary must come out in the transcript's detected language --
-    infer, never force, no config key (Yanis's decision, 2026-08-24)."""
+    infer, never force, no config key (maintainer decision, 2026-08-24)."""
 
     def test_empty_language_returns_empty_string(self):
         assert language_instruction("") == ""

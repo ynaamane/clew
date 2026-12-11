@@ -376,3 +376,77 @@ class TestRunEnrollClusterMultiSample:
 
         db = VoiceprintDB.load(db_path)
         assert db.voiceprints == [Voiceprint(name="Grace", embeddings=[[0.1, 0.2, 0.3], [0.4, 0.5, 0.6]])]
+
+
+def _write_v2_voices(meeting_dir: Path, clusters: dict, identities: dict) -> None:
+    (meeting_dir / SPEAKER_EMBEDDINGS_FILENAME).write_text(
+        json.dumps({"version": 2, "clusters": clusters, "assignments": {}, "identities": identities})
+    )
+
+
+def _identity(label: str, status: str = "unknown") -> dict:
+    return {"label": label, "status": status, "name": None, "score": None, "candidate": None}
+
+
+class TestRunEnrollClusterAfterRelabel:
+    def _meeting(self, tmp_path: Path) -> Path:
+        meeting_dir = tmp_path / "meeting"
+        _write_transcript_json(
+            meeting_dir,
+            [
+                {"text": "hi", "start": 0.0, "end": 1.0, "speaker": "Voix 1", "words": []},
+                {"text": "yo", "start": 1.0, "end": 2.0, "speaker": "Voix 2", "words": []},
+            ],
+            duration=10.0,
+        )
+        _write_v2_voices(
+            meeting_dir,
+            {"SPEAKER_00": [0.1, 0.2, 0.3], "SPEAKER_01": [0.9, 0.8, 0.7]},
+            {"SPEAKER_00": _identity("Voix 1"), "SPEAKER_01": _identity("Voix 2")},
+        )
+        return meeting_dir
+
+    def _enroll(self, tmp_path: Path, meeting_dir: Path, cluster: str, name: str = "Alice") -> VoiceprintDB:
+        db_path = tmp_path / "voiceprints.json"
+        config = Config()
+        config.diarization.hf_token = ""
+        with (
+            mock.patch("clew.speakers.base.VOICEPRINT_DB_PATH", db_path),
+            mock.patch("clew.speakers.embedding.SpeakerEmbedder", _ExplodingSpeakerEmbedder),
+        ):
+            run_enroll_cluster(config, str(meeting_dir), cluster, name)
+        return VoiceprintDB.load(db_path)
+
+    def test_the_visible_label_enrolls_the_right_persisted_vector(self, tmp_path):
+        db = self._enroll(tmp_path, self._meeting(tmp_path), "Voix 2")
+
+        assert db.voiceprints == [Voiceprint(name="Alice", embeddings=[[0.9, 0.8, 0.7]])]
+
+    def test_the_raw_cluster_id_is_accepted_when_the_file_maps_it_to_a_visible_label(self, tmp_path):
+        db = self._enroll(tmp_path, self._meeting(tmp_path), "SPEAKER_00")
+
+        assert db.voiceprints == [Voiceprint(name="Alice", embeddings=[[0.1, 0.2, 0.3]])]
+
+    def test_a_raw_id_whose_label_is_not_in_the_transcript_is_still_refused(self, tmp_path, capsys):
+        meeting_dir = self._meeting(tmp_path)
+
+        with pytest.raises(SystemExit):
+            self._enroll(tmp_path, meeting_dir, "SPEAKER_77")
+
+        assert "not found" in capsys.readouterr().err
+
+    @pytest.mark.parametrize("reserved", ["Owner", "owner", "Moi", "Inconnu", "Unknown", "Voix 3", "  Voix 1 "])
+    def test_a_reserved_name_is_refused_and_nothing_is_enrolled(self, tmp_path, capsys, reserved):
+        meeting_dir = self._meeting(tmp_path)
+        db_path = tmp_path / "voiceprints.json"
+
+        with pytest.raises(SystemExit):
+            self._enroll(tmp_path, meeting_dir, "Voix 1", reserved)
+
+        assert not db_path.exists()
+        assert "reserved" in capsys.readouterr().err.lower()
+
+    def test_the_confirmation_names_the_label_the_transcript_shows_even_when_given_the_raw_id(self, tmp_path, capsys):
+        self._enroll(tmp_path, self._meeting(tmp_path), "SPEAKER_01")
+
+        assert "from cluster Voix 2 of" in capsys.readouterr().out

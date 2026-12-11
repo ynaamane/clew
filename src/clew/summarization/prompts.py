@@ -105,9 +105,10 @@ def language_instruction(language: str) -> str:
     """Build a system-prompt suffix asking the LLM to answer in the transcript's own
     language. Empty/falsy language returns "" so the caller can always append it --
     an undetected language never forces one (infer, never force)."""
-    if not language:
+    primary = next((code.strip() for code in (language or "").split(",") if code.strip()), "")
+    if not primary:
         return ""
-    name = _LANGUAGE_NAMES.get(language.lower(), language)
+    name = _LANGUAGE_NAMES.get(primary.lower(), primary)
     return f"\n\nWrite your entire response in {name}, matching the transcript's language."
 
 

@@ -105,15 +105,39 @@ _SELF_INTRO_FALSE_POSITIVES = frozenset(
         "done",
         "late",
         "early",
+        "pas",
+        "plutôt",
+        "plutot",
+        "toujours",
+        "déjà",
+        "deja",
+        "très",
+        "tres",
+        "bien",
+        "vraiment",
+        "juste",
+        "encore",
+        "désolé",
+        "désolée",
+        "desole",
+        "prêt",
+        "prête",
+        "pret",
+        "content",
+        "contente",
+        "ravi",
+        "ravie",
+        "là",
+        "ici",
     }
 )
 
 _NAME_TOKEN = r"[A-ZÀ-Ý][\wÀ-ÿ'-]*"
 
 _SELF_INTRO_PATTERNS = [
-    re.compile(rf"\bmoi,?\s+c'est\s+(?P<name>{_NAME_TOKEN})", re.IGNORECASE),
-    re.compile(rf"\bje\s+m'appelle\s+(?P<name>{_NAME_TOKEN})", re.IGNORECASE),
-    re.compile(rf"\bmy\s+name\s+is\s+(?P<name>{_NAME_TOKEN})", re.IGNORECASE),
+    re.compile(rf"\b[Mm]oi,?\s+c['\u2019]est\s+(?P<name>{_NAME_TOKEN})"),
+    re.compile(rf"\b[Jj]e\s+m['\u2019]appelle\s+(?P<name>{_NAME_TOKEN})"),
+    re.compile(rf"\b[Mm]y\s+name\s+is\s+(?P<name>{_NAME_TOKEN})"),
     re.compile(rf"\bI'?m\s+(?P<name>{_NAME_TOKEN})\b"),
 ]
 
@@ -571,8 +595,8 @@ _MD_BARE_TIME = r"(?P<ts>(?:\d{2}:){1,2}\d{2})"
 _MD_DURATION_RE = re.compile(rf"^\*\*Duration:\*\*\s*{_MD_BARE_TIME}")
 
 # format_transcript's own sentinel for a None speaker ("speaker_label = seg.speaker
-# or 'Unknown'") -- matching.py's real unmatched-cluster label is always
-# "Unknown-N", so a bare "Unknown" header can only ever be this sentinel.
+# or 'Unknown'") -- matching.py's unmatched-cluster label is "Voix N" (older
+# transcripts: "Unknown-N"), so a bare "Unknown" header can only ever be this sentinel.
 _MD_UNKNOWN_SPEAKER_LABEL = "Unknown"
 
 

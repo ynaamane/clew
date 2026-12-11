@@ -100,7 +100,7 @@ class TestEvidenceTable:
     def test_for_name_filters_by_name(self):
         e1 = Evidence(
             kind=EvidenceKind.SELF_INTRO,
-            name="Devon",
+            name="Dana",
             speaker_cluster="SPEAKER_00",
             excluded_cluster=None,
             start=0.0,
@@ -109,7 +109,7 @@ class TestEvidenceTable:
         )
         e2 = Evidence(
             kind=EvidenceKind.SELF_INTRO,
-            name="Kamal",
+            name="Kim",
             speaker_cluster="SPEAKER_01",
             excluded_cluster=None,
             start=1.0,
@@ -117,25 +117,25 @@ class TestEvidenceTable:
             weight=1.0,
         )
         table = EvidenceTable(evidence=[e1, e2])
-        assert table.for_name("Devon") == [e1]
+        assert table.for_name("Dana") == [e1]
         assert table.for_name("Nobody") == []
 
 
 class TestExtractSelfIntroEvidence:
     def test_moi_cest_extracts_name_for_speaker(self):
-        result = TranscriptResult(segments=[_segment("Moi c'est Devon, je gere le pipeline.", "SPEAKER_00")])
+        result = TranscriptResult(segments=[_segment("Moi c'est Dana, je gere le pipeline.", "SPEAKER_00")])
         evidence = extract_self_intro_evidence(result)
         assert len(evidence) == 1
         assert evidence[0].kind == EvidenceKind.SELF_INTRO
-        assert evidence[0].name == "Devon"
+        assert evidence[0].name == "Dana"
         assert evidence[0].speaker_cluster == "SPEAKER_00"
         assert evidence[0].excluded_cluster is None
 
     def test_je_mappelle_extracts_name(self):
-        result = TranscriptResult(segments=[_segment("Bonjour, je m'appelle Kamal.", "SPEAKER_01")])
+        result = TranscriptResult(segments=[_segment("Bonjour, je m'appelle Kim.", "SPEAKER_01")])
         evidence = extract_self_intro_evidence(result)
         assert len(evidence) == 1
-        assert evidence[0].name == "Kamal"
+        assert evidence[0].name == "Kim"
         assert evidence[0].speaker_cluster == "SPEAKER_01"
 
     def test_im_extracts_name(self):
@@ -160,7 +160,7 @@ class TestExtractSelfIntroEvidence:
         assert extract_self_intro_evidence(result) == []
 
     def test_location_matches_segment_span(self):
-        result = TranscriptResult(segments=[_segment("Moi c'est Devon.", "SPEAKER_00", start=12.0, end=14.5)])
+        result = TranscriptResult(segments=[_segment("Moi c'est Dana.", "SPEAKER_00", start=12.0, end=14.5)])
         evidence = extract_self_intro_evidence(result)
         assert evidence[0].start == 12.0
         assert evidence[0].end == 14.5
@@ -168,24 +168,75 @@ class TestExtractSelfIntroEvidence:
     def test_multiple_segments_each_contribute_evidence(self):
         result = TranscriptResult(
             segments=[
-                _segment("Moi c'est Devon.", "SPEAKER_00", start=0.0, end=1.0),
-                _segment("Ok, et moi c'est Kamal.", "SPEAKER_01", start=1.0, end=2.0),
+                _segment("Moi c'est Dana.", "SPEAKER_00", start=0.0, end=1.0),
+                _segment("Ok, et moi c'est Kim.", "SPEAKER_01", start=1.0, end=2.0),
             ]
         )
         evidence = extract_self_intro_evidence(result)
         assert {(e.name, e.speaker_cluster) for e in evidence} == {
-            ("Devon", "SPEAKER_00"),
-            ("Kamal", "SPEAKER_01"),
+            ("Dana", "SPEAKER_00"),
+            ("Kim", "SPEAKER_01"),
         }
+
+
+class TestSelfIntroNeedsACapitalisedName:
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "Moi c'est complètement l'inverse que je pense.",
+            "Alors moi, c'est surtout ce que j'avais compris.",
+            "Je m'appelle comme ça au bureau.",
+            "My name is mentioned in the doc.",
+            "Ok, et moi c'est quand même grave.",
+        ],
+    )
+    def test_a_lowercase_word_after_the_lead_in_is_not_a_name(self, text):
+        result = TranscriptResult(segments=[_segment(text, "SPEAKER_00")])
+        assert extract_self_intro_evidence(result) == []
+
+    @pytest.mark.parametrize(
+        ("text", "name"),
+        [
+            ("Moi c'est Dana.", "Dana"),
+            ("Alors moi, c'est Kim.", "Kim"),
+            ("Moi, c'est Élodie.", "Élodie"),
+            ("Je m'appelle Marc.", "Marc"),
+            ("Bonjour, je m'appelle Noémie.", "Noémie"),
+            ("My name is Marcus.", "Marcus"),
+            ("Hello, my name is Priya.", "Priya"),
+            ("Je m\u2019appelle Léa.", "Léa"),
+            ("Moi c\u2019est Jo.", "Jo"),
+        ],
+    )
+    def test_a_real_name_is_still_found_after_each_lead_in(self, text, name):
+        result = TranscriptResult(segments=[_segment(text, "SPEAKER_00")])
+        assert [e.name for e in extract_self_intro_evidence(result)] == [name]
+
+    @pytest.mark.parametrize("word", ["Pas", "Plutôt", "Toujours", "Déjà", "Très", "Désolé", "Prêt"])
+    def test_a_capitalised_french_function_word_is_not_a_name_either(self, word):
+        for lead_in in ("Moi c'est", "Je m'appelle"):
+            result = TranscriptResult(segments=[_segment(f"{lead_in} {word} ça.", "SPEAKER_00")])
+            assert extract_self_intro_evidence(result) == [], (lead_in, word)
+
+    def test_two_such_phrases_in_a_meeting_never_reach_the_evidence_gate(self):
+        result = TranscriptResult(
+            segments=[
+                _segment("Moi c'est plutôt ça.", "SPEAKER_00", start=0.0, end=1.0),
+                _segment("Moi c'est plutôt ça aussi.", "SPEAKER_00", start=40.0, end=41.0),
+                _segment("Moi c'est pas ça.", "SPEAKER_01", start=60.0, end=61.0),
+            ]
+        )
+        table = build_evidence_table(result, roster=[])
+        assert gate_candidate_mappings(table) == []
 
 
 class TestExtractVocativeEvidence:
     def test_merci_name_excludes_speaker(self):
-        result = TranscriptResult(segments=[_segment("Merci Kamal pour la review.", "SPEAKER_00")])
+        result = TranscriptResult(segments=[_segment("Merci Kim pour la review.", "SPEAKER_00")])
         evidence = extract_vocative_evidence(result)
         assert len(evidence) == 1
         assert evidence[0].kind == EvidenceKind.VOCATIVE
-        assert evidence[0].name == "Kamal"
+        assert evidence[0].name == "Kim"
         assert evidence[0].excluded_cluster == "SPEAKER_00"
         assert evidence[0].speaker_cluster is None
 
@@ -197,10 +248,10 @@ class TestExtractVocativeEvidence:
         assert evidence[0].excluded_cluster == "SPEAKER_02"
 
     def test_name_comma_at_start_excludes_speaker(self):
-        result = TranscriptResult(segments=[_segment("Devon, tu peux relancer le build ?", "SPEAKER_01")])
+        result = TranscriptResult(segments=[_segment("Dana, tu peux relancer le build ?", "SPEAKER_01")])
         evidence = extract_vocative_evidence(result)
         assert len(evidence) == 1
-        assert evidence[0].name == "Devon"
+        assert evidence[0].name == "Dana"
         assert evidence[0].excluded_cluster == "SPEAKER_01"
 
     def test_comma_name_at_end_excludes_speaker(self):
@@ -217,7 +268,7 @@ class TestExtractVocativeEvidence:
         assert extract_vocative_evidence(result) == []
 
     def test_vocative_never_assigns_a_positive_cluster(self):
-        result = TranscriptResult(segments=[_segment("Merci Kamal pour la review.", "SPEAKER_00")])
+        result = TranscriptResult(segments=[_segment("Merci Kim pour la review.", "SPEAKER_00")])
         evidence = extract_vocative_evidence(result)
         assert all(e.speaker_cluster is None for e in evidence)
 
@@ -253,60 +304,60 @@ class TestExtractVocativeEvidence:
         result = TranscriptResult(segments=[_segment("Bonjour, tout le monde.", "SPEAKER_00")])
         assert extract_vocative_evidence(result) == []
 
-    def test_merci_kamal_still_captured_after_the_ignorecase_fix(self):
+    def test_merci_kim_still_captured_after_the_ignorecase_fix(self):
         # Regression guard for the fix above: the real positive case must still work.
-        result = TranscriptResult(segments=[_segment("Merci Kamal pour la review.", "SPEAKER_00")])
+        result = TranscriptResult(segments=[_segment("Merci Kim pour la review.", "SPEAKER_00")])
         evidence = extract_vocative_evidence(result)
-        assert [e.name for e in evidence] == ["Kamal"]
+        assert [e.name for e in evidence] == ["Kim"]
 
     def test_lowercase_anchor_word_still_matches(self):
         # The anchor-case-insensitivity itself must survive the IGNORECASE removal
         # -- only the NAME group's case-sensitivity was the bug.
-        result = TranscriptResult(segments=[_segment("merci Kamal pour la review.", "SPEAKER_00")])
+        result = TranscriptResult(segments=[_segment("merci Kim pour la review.", "SPEAKER_00")])
         evidence = extract_vocative_evidence(result)
-        assert [e.name for e in evidence] == ["Kamal"]
+        assert [e.name for e in evidence] == ["Kim"]
 
 
 class TestExtractThirdPersonAbsentEvidence:
     def test_roster_name_mentioned_only_in_third_person_is_absent(self):
         result = TranscriptResult(
-            segments=[_segment("Kamal a dit qu'il fallait revoir le design la semaine derniere.", "SPEAKER_00")]
+            segments=[_segment("Kim a dit qu'il fallait revoir le design la semaine derniere.", "SPEAKER_00")]
         )
-        evidence = extract_third_person_absent_evidence(result, roster=["Kamal"])
+        evidence = extract_third_person_absent_evidence(result, roster=["Kim"])
         assert len(evidence) == 1
         assert evidence[0].kind == EvidenceKind.THIRD_PERSON_ABSENT
-        assert evidence[0].name == "Kamal"
+        assert evidence[0].name == "Kim"
         assert evidence[0].speaker_cluster is None
         assert evidence[0].excluded_cluster is None
 
     def test_roster_name_with_self_intro_is_not_absent(self):
         result = TranscriptResult(
             segments=[
-                _segment("Moi c'est Kamal.", "SPEAKER_00", start=0.0, end=1.0),
-                _segment("Kamal a dit qu'on devrait reessayer.", "SPEAKER_01", start=1.0, end=2.0),
+                _segment("Moi c'est Kim.", "SPEAKER_00", start=0.0, end=1.0),
+                _segment("Kim a dit qu'on devrait reessayer.", "SPEAKER_01", start=1.0, end=2.0),
             ]
         )
-        evidence = extract_third_person_absent_evidence(result, roster=["Kamal"])
+        evidence = extract_third_person_absent_evidence(result, roster=["Kim"])
         assert evidence == []
 
     def test_roster_name_addressed_vocatively_is_not_absent(self):
         result = TranscriptResult(
             segments=[
-                _segment("Merci Kamal pour la review.", "SPEAKER_00", start=0.0, end=1.0),
-                _segment("Kamal a dit qu'on devrait reessayer.", "SPEAKER_01", start=1.0, end=2.0),
+                _segment("Merci Kim pour la review.", "SPEAKER_00", start=0.0, end=1.0),
+                _segment("Kim a dit qu'on devrait reessayer.", "SPEAKER_01", start=1.0, end=2.0),
             ]
         )
-        evidence = extract_third_person_absent_evidence(result, roster=["Kamal"])
+        evidence = extract_third_person_absent_evidence(result, roster=["Kim"])
         assert evidence == []
 
     def test_name_never_mentioned_produces_no_evidence(self):
         result = TranscriptResult(segments=[_segment("We should ship this by Friday.", "SPEAKER_00")])
-        evidence = extract_third_person_absent_evidence(result, roster=["Kamal"])
+        evidence = extract_third_person_absent_evidence(result, roster=["Kim"])
         assert evidence == []
 
     def test_only_roster_names_are_evaluated(self):
         result = TranscriptResult(segments=[_segment("Jean a dit qu'il serait en retard.", "SPEAKER_00")])
-        evidence = extract_third_person_absent_evidence(result, roster=["Kamal"])
+        evidence = extract_third_person_absent_evidence(result, roster=["Kim"])
         assert evidence == []
 
     def test_word_boundary_prevents_partial_name_match(self):
@@ -317,24 +368,24 @@ class TestExtractThirdPersonAbsentEvidence:
     def test_each_bare_mention_is_its_own_evidence_row(self):
         result = TranscriptResult(
             segments=[
-                _segment("Kamal a valide le design.", "SPEAKER_00", start=0.0, end=1.0),
-                _segment("Ouais Kamal etait d'accord.", "SPEAKER_01", start=1.0, end=2.0),
+                _segment("Kim a valide le design.", "SPEAKER_00", start=0.0, end=1.0),
+                _segment("Ouais Kim etait d'accord.", "SPEAKER_01", start=1.0, end=2.0),
             ]
         )
-        evidence = extract_third_person_absent_evidence(result, roster=["Kamal"])
+        evidence = extract_third_person_absent_evidence(result, roster=["Kim"])
         assert len(evidence) == 2
 
     def test_can_reuse_precomputed_self_intro_and_vocative_evidence(self):
         result = TranscriptResult(
             segments=[
-                _segment("Moi c'est Kamal.", "SPEAKER_00", start=0.0, end=1.0),
-                _segment("Kamal a dit qu'on devrait reessayer.", "SPEAKER_01", start=1.0, end=2.0),
+                _segment("Moi c'est Kim.", "SPEAKER_00", start=0.0, end=1.0),
+                _segment("Kim a dit qu'on devrait reessayer.", "SPEAKER_01", start=1.0, end=2.0),
             ]
         )
         self_intro = extract_self_intro_evidence(result)
         vocative = extract_vocative_evidence(result)
         evidence = extract_third_person_absent_evidence(
-            result, roster=["Kamal"], self_intro_evidence=self_intro, vocative_evidence=vocative
+            result, roster=["Kim"], self_intro_evidence=self_intro, vocative_evidence=vocative
         )
         assert evidence == []
 
@@ -365,8 +416,8 @@ class TestBuildEvidenceTable:
     def test_combines_all_evidence_kinds(self):
         result = TranscriptResult(
             segments=[
-                _segment("Moi c'est Devon.", "SPEAKER_00", start=10.0, end=12.0),
-                _segment("Merci Kamal pour la review.", "SPEAKER_01", start=12.0, end=14.0),
+                _segment("Moi c'est Dana.", "SPEAKER_00", start=10.0, end=12.0),
+                _segment("Merci Kim pour la review.", "SPEAKER_01", start=12.0, end=14.0),
                 _segment("Marcus a dit qu'il validait.", "SPEAKER_00", start=14.0, end=16.0),
                 _segment("On y va.", "Owner", start=16.0, end=17.0),
             ],
@@ -397,7 +448,7 @@ class TestBuildEvidenceTable:
 
     def test_evidence_near_recording_start_is_downweighted(self):
         result = TranscriptResult(
-            segments=[_segment("Moi c'est Devon.", "SPEAKER_00", start=0.0, end=1.0)],
+            segments=[_segment("Moi c'est Dana.", "SPEAKER_00", start=0.0, end=1.0)],
             duration=100.0,
         )
         table = build_evidence_table(result, roster=[])
@@ -405,7 +456,7 @@ class TestBuildEvidenceTable:
 
     def test_evidence_near_recording_end_is_downweighted(self):
         result = TranscriptResult(
-            segments=[_segment("Moi c'est Devon.", "SPEAKER_00", start=98.0, end=99.0)],
+            segments=[_segment("Moi c'est Dana.", "SPEAKER_00", start=98.0, end=99.0)],
             duration=100.0,
         )
         table = build_evidence_table(result, roster=[])
@@ -413,14 +464,14 @@ class TestBuildEvidenceTable:
 
     def test_evidence_mid_recording_is_not_downweighted(self):
         result = TranscriptResult(
-            segments=[_segment("Moi c'est Devon.", "SPEAKER_00", start=49.0, end=51.0)],
+            segments=[_segment("Moi c'est Dana.", "SPEAKER_00", start=49.0, end=51.0)],
             duration=100.0,
         )
         table = build_evidence_table(result, roster=[])
         assert table.evidence[0].weight == 1.0
 
     def test_zero_duration_transcript_skips_downweighting(self):
-        result = TranscriptResult(segments=[_segment("Moi c'est Devon.", "SPEAKER_00", start=0.0, end=1.0)])
+        result = TranscriptResult(segments=[_segment("Moi c'est Dana.", "SPEAKER_00", start=0.0, end=1.0)])
         table = build_evidence_table(result, roster=[])
         assert table.evidence[0].weight == 1.0
 
@@ -438,13 +489,13 @@ class TestBuildEvidenceTableMicPresence:
             segments=[_segment("Bonjour tout le monde.", "SPEAKER_00", start=50.0, end=52.0)],
             duration=100.0,
         )
-        presence = MicPresence(cluster="SPEAKER_00", name="Kamal", score=0.8, status="matched", start=10.0, end=15.0)
+        presence = MicPresence(cluster="SPEAKER_00", name="Kim", score=0.8, status="matched", start=10.0, end=15.0)
 
         table = build_evidence_table(result, roster=[], mic_presence=presence)
 
         named_mic_rows = [e for e in table.evidence if e.kind == EvidenceKind.MIC_PRESENCE and e.name is not None]
         assert len(named_mic_rows) == 1
-        assert named_mic_rows[0].name == "Kamal"
+        assert named_mic_rows[0].name == "Kim"
         assert named_mic_rows[0].speaker_cluster == "SPEAKER_00"
         assert named_mic_rows[0].excluded_cluster is None
         assert named_mic_rows[0].start == 10.0
@@ -457,7 +508,7 @@ class TestBuildEvidenceTableMicPresence:
             segments=[_segment("On y va.", "Owner", start=50.0, end=51.0)],
             duration=100.0,
         )
-        presence = MicPresence(cluster="Owner", name="Kamal", score=0.8, status="matched", start=50.0, end=51.0)
+        presence = MicPresence(cluster="Owner", name="Kim", score=0.8, status="matched", start=50.0, end=51.0)
 
         table = build_evidence_table(result, roster=[], mic_presence=presence)
 
@@ -493,9 +544,7 @@ class TestBuildEvidenceTableMicPresence:
             segments=[_segment("Bonjour tout le monde.", "SPEAKER_00", start=50.0, end=52.0)],
             duration=100.0,
         )
-        presence = MicPresence(
-            cluster="SPEAKER_00", name="Kamal", score=0.63, status="borderline", start=10.0, end=15.0
-        )
+        presence = MicPresence(cluster="SPEAKER_00", name="Kim", score=0.63, status="borderline", start=10.0, end=15.0)
 
         table = build_evidence_table(result, roster=[], mic_presence=presence)
 
@@ -514,32 +563,32 @@ class TestGateCandidateMappings:
     """The hard gate -- enforced in Python, never delegated to the LLM."""
 
     def test_single_self_intro_never_becomes_a_candidate(self):
-        table = EvidenceTable(evidence=[_self_intro("SPEAKER_00", "Devon", 0.0, 1.0)])
+        table = EvidenceTable(evidence=[_self_intro("SPEAKER_00", "Dana", 0.0, 1.0)])
         assert gate_candidate_mappings(table) == []
 
     def test_two_self_intros_at_distinct_locations_become_a_candidate(self):
         table = EvidenceTable(
             evidence=[
-                _self_intro("SPEAKER_00", "Devon", 0.0, 1.0),
-                _self_intro("SPEAKER_00", "Devon", 40.0, 41.0),
+                _self_intro("SPEAKER_00", "Dana", 0.0, 1.0),
+                _self_intro("SPEAKER_00", "Dana", 40.0, 41.0),
             ]
         )
         candidates = gate_candidate_mappings(table)
-        assert candidates == [CandidateMapping(cluster="SPEAKER_00", name="Devon", evidence=table.evidence)]
+        assert candidates == [CandidateMapping(cluster="SPEAKER_00", name="Dana", evidence=table.evidence)]
 
     def test_two_self_intros_at_the_same_location_are_not_independent(self):
         # Duplicate rows at an identical (start, end) are the same observation,
         # not two -- must not satisfy the >=2-independent-evidence gate.
-        dup = _self_intro("SPEAKER_00", "Devon", 5.0, 6.0)
+        dup = _self_intro("SPEAKER_00", "Dana", 5.0, 6.0)
         table = EvidenceTable(evidence=[dup, dup])
         assert gate_candidate_mappings(table) == []
 
     def test_vocative_exclusion_drops_an_otherwise_qualifying_candidate(self):
         table = EvidenceTable(
             evidence=[
-                _self_intro("SPEAKER_00", "Kamal", 0.0, 1.0),
-                _self_intro("SPEAKER_00", "Kamal", 40.0, 41.0),
-                _vocative_exclusion("SPEAKER_00", "Kamal", 20.0, 21.0),
+                _self_intro("SPEAKER_00", "Kim", 0.0, 1.0),
+                _self_intro("SPEAKER_00", "Kim", 40.0, 41.0),
+                _vocative_exclusion("SPEAKER_00", "Kim", 20.0, 21.0),
             ]
         )
         assert gate_candidate_mappings(table) == []
@@ -547,18 +596,18 @@ class TestGateCandidateMappings:
     def test_exclusion_only_drops_the_matching_cluster_not_other_candidates(self):
         table = EvidenceTable(
             evidence=[
-                _self_intro("SPEAKER_00", "Kamal", 0.0, 1.0),
-                _self_intro("SPEAKER_00", "Kamal", 40.0, 41.0),
-                _vocative_exclusion("SPEAKER_00", "Kamal", 20.0, 21.0),
-                _self_intro("SPEAKER_01", "Devon", 0.0, 1.0),
-                _self_intro("SPEAKER_01", "Devon", 40.0, 41.0),
+                _self_intro("SPEAKER_00", "Kim", 0.0, 1.0),
+                _self_intro("SPEAKER_00", "Kim", 40.0, 41.0),
+                _vocative_exclusion("SPEAKER_00", "Kim", 20.0, 21.0),
+                _self_intro("SPEAKER_01", "Dana", 0.0, 1.0),
+                _self_intro("SPEAKER_01", "Dana", 40.0, 41.0),
             ]
         )
         candidates = gate_candidate_mappings(table)
         assert candidates == [
             CandidateMapping(
                 cluster="SPEAKER_01",
-                name="Devon",
+                name="Dana",
                 evidence=[e for e in table.evidence if e.speaker_cluster == "SPEAKER_01"],
             )
         ]
@@ -594,35 +643,35 @@ class TestGateCandidateMappings:
     def test_mic_presence_alone_never_becomes_a_candidate(self):
         # One location -- still fails the >=2-independent-evidence gate, exactly
         # like a lone self-intro.
-        table = EvidenceTable(evidence=[_mic_presence("SPEAKER_00", "Kamal", 10.0, 15.0)])
+        table = EvidenceTable(evidence=[_mic_presence("SPEAKER_00", "Kim", 10.0, 15.0)])
         assert gate_candidate_mappings(table) == []
 
     def test_mic_presence_plus_one_self_intro_at_a_distinct_location_passes(self):
         table = EvidenceTable(
             evidence=[
-                _mic_presence("SPEAKER_00", "Kamal", 10.0, 15.0),
-                _self_intro("SPEAKER_00", "Kamal", 40.0, 41.0),
+                _mic_presence("SPEAKER_00", "Kim", 10.0, 15.0),
+                _self_intro("SPEAKER_00", "Kim", 40.0, 41.0),
             ]
         )
         candidates = gate_candidate_mappings(table)
         assert len(candidates) == 1
         assert candidates[0].cluster == "SPEAKER_00"
-        assert candidates[0].name == "Kamal"
+        assert candidates[0].name == "Kim"
         assert {e.kind for e in candidates[0].evidence} == {EvidenceKind.MIC_PRESENCE, EvidenceKind.SELF_INTRO}
 
     def test_vocative_exclusion_still_drops_the_pair_with_mic_and_self_intro(self):
         table = EvidenceTable(
             evidence=[
-                _mic_presence("SPEAKER_00", "Kamal", 10.0, 15.0),
-                _self_intro("SPEAKER_00", "Kamal", 40.0, 41.0),
-                _vocative_exclusion("SPEAKER_00", "Kamal", 20.0, 21.0),
+                _mic_presence("SPEAKER_00", "Kim", 10.0, 15.0),
+                _self_intro("SPEAKER_00", "Kim", 40.0, 41.0),
+                _vocative_exclusion("SPEAKER_00", "Kim", 20.0, 21.0),
             ]
         )
         assert gate_candidate_mappings(table) == []
 
 
 class TestSuggestEnrollments:
-    def _two_self_intro_table(self, cluster: str = "SPEAKER_00", name: str = "Devon") -> EvidenceTable:
+    def _two_self_intro_table(self, cluster: str = "SPEAKER_00", name: str = "Dana") -> EvidenceTable:
         return EvidenceTable(
             evidence=[
                 _self_intro(cluster, name, 0.0, 1.0),
@@ -631,7 +680,7 @@ class TestSuggestEnrollments:
         )
 
     def test_single_evidence_never_calls_the_llm(self):
-        table = EvidenceTable(evidence=[_self_intro("SPEAKER_00", "Devon", 0.0, 1.0)])
+        table = EvidenceTable(evidence=[_self_intro("SPEAKER_00", "Dana", 0.0, 1.0)])
         fake = FakeSummarizer()
         suggestions = suggest_enrollments(table, fake, roster=[])
         assert suggestions == []
@@ -639,10 +688,10 @@ class TestSuggestEnrollments:
 
     def test_confirmed_candidate_becomes_a_suggestion(self):
         table = self._two_self_intro_table()
-        fake = FakeSummarizer(['{"confirmed": [{"cluster": "SPEAKER_00", "name": "Devon", "confidence": "high"}]}'])
+        fake = FakeSummarizer(['{"confirmed": [{"cluster": "SPEAKER_00", "name": "Dana", "confidence": "high"}]}'])
         suggestions = suggest_enrollments(table, fake, roster=[])
         assert suggestions == [
-            Suggestion(cluster="SPEAKER_00", name="Devon", evidence=table.evidence, confidence="high")
+            Suggestion(cluster="SPEAKER_00", name="Dana", evidence=table.evidence, confidence="high")
         ]
 
     def test_llm_can_decline_a_gate_passing_candidate(self):
@@ -651,26 +700,26 @@ class TestSuggestEnrollments:
         assert suggest_enrollments(table, fake, roster=[]) == []
 
     def test_llm_hallucinated_pair_outside_candidates_is_dropped(self):
-        table = self._two_self_intro_table(cluster="SPEAKER_00", name="Devon")
+        table = self._two_self_intro_table(cluster="SPEAKER_00", name="Dana")
         fake = FakeSummarizer(['{"confirmed": [{"cluster": "SPEAKER_99", "name": "Nobody", "confidence": "high"}]}'])
         assert suggest_enrollments(table, fake, roster=[]) == []
 
     def test_vocative_excluded_pair_never_reaches_the_llm_even_if_it_would_confirm(self):
         table = EvidenceTable(
             evidence=[
-                _self_intro("SPEAKER_00", "Kamal", 0.0, 1.0),
-                _self_intro("SPEAKER_00", "Kamal", 40.0, 41.0),
-                _vocative_exclusion("SPEAKER_00", "Kamal", 20.0, 21.0),
+                _self_intro("SPEAKER_00", "Kim", 0.0, 1.0),
+                _self_intro("SPEAKER_00", "Kim", 40.0, 41.0),
+                _vocative_exclusion("SPEAKER_00", "Kim", 20.0, 21.0),
             ]
         )
-        fake = FakeSummarizer(['{"confirmed": [{"cluster": "SPEAKER_00", "name": "Kamal", "confidence": "high"}]}'])
+        fake = FakeSummarizer(['{"confirmed": [{"cluster": "SPEAKER_00", "name": "Kim", "confidence": "high"}]}'])
         suggestions = suggest_enrollments(table, fake, roster=[])
         assert suggestions == []
         assert fake.calls == []
 
     def test_confidence_defaults_to_medium_when_llm_omits_it(self):
         table = self._two_self_intro_table()
-        fake = FakeSummarizer(['{"confirmed": [{"cluster": "SPEAKER_00", "name": "Devon"}]}'])
+        fake = FakeSummarizer(['{"confirmed": [{"cluster": "SPEAKER_00", "name": "Dana"}]}'])
         suggestions = suggest_enrollments(table, fake, roster=[])
         assert suggestions[0].confidence == "medium"
 
@@ -682,11 +731,11 @@ class TestSuggestEnrollments:
     def test_roster_names_are_included_in_the_prompt(self):
         table = self._two_self_intro_table()
         fake = FakeSummarizer()
-        suggest_enrollments(table, fake, roster=["Kamal", "Yanis"])
+        suggest_enrollments(table, fake, roster=["Kim", "Alice"])
         assert fake.calls, "arbiter must call the summarizer when a candidate exists"
         _, user_prompt, _ = fake.calls[0]
-        assert "Kamal" in user_prompt
-        assert "Yanis" in user_prompt
+        assert "Kim" in user_prompt
+        assert "Alice" in user_prompt
 
     def test_prompt_never_contains_raw_transcript_text(self):
         # The arbiter must reason over the TABLE, never the transcript -- there is
@@ -705,7 +754,7 @@ class TestLoadTranscriptResult:
         original = TranscriptResult(
             segments=[
                 Segment(
-                    text="Moi c'est Devon.",
+                    text="Moi c'est Dana.",
                     start=1.5,
                     end=3.25,
                     speaker="SPEAKER_00",
@@ -724,8 +773,8 @@ class TestLoadTranscriptResult:
     def test_loads_markdown_transcript_with_diarization(self, tmp_path):
         original = TranscriptResult(
             segments=[
-                Segment(text="Moi c'est Devon.", start=0.0, end=2.0, speaker="SPEAKER_00"),
-                Segment(text="Merci Kamal.", start=10.0, end=12.0, speaker="SPEAKER_01"),
+                Segment(text="Moi c'est Dana.", start=0.0, end=2.0, speaker="SPEAKER_00"),
+                Segment(text="Merci Kim.", start=10.0, end=12.0, speaker="SPEAKER_01"),
             ],
             language="fr",
             duration=100.0,
@@ -735,8 +784,8 @@ class TestLoadTranscriptResult:
         loaded = load_transcript_result(tmp_path)
 
         assert [(s.text, s.speaker) for s in loaded.segments] == [
-            ("Moi c'est Devon.", "SPEAKER_00"),
-            ("Merci Kamal.", "SPEAKER_01"),
+            ("Moi c'est Dana.", "SPEAKER_00"),
+            ("Merci Kim.", "SPEAKER_01"),
         ]
         assert loaded.language == "fr"
 
@@ -745,7 +794,7 @@ class TestLoadTranscriptResult:
         # per-word data, so the markdown fallback cannot fabricate them -- end==start
         # rather than a guessed duration.
         original = TranscriptResult(
-            segments=[Segment(text="Moi c'est Devon.", start=5.0, end=9.0, speaker="SPEAKER_00")],
+            segments=[Segment(text="Moi c'est Dana.", start=5.0, end=9.0, speaker="SPEAKER_00")],
             duration=100.0,
         )
         (tmp_path / "transcript.md").write_text(format_transcript(original))

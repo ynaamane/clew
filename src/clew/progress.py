@@ -5,6 +5,7 @@ from __future__ import annotations
 import itertools
 import json
 import logging
+import os
 import re
 import sys
 import threading
@@ -519,6 +520,17 @@ class NullProgress:
         pass
 
 
+def _point_stream_at_devnull(stream) -> None:
+    try:
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        try:
+            os.dup2(devnull, stream.fileno())
+        finally:
+            os.close(devnull)
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
 class JsonProgress:
     """Machine-readable progress: one JSON object per line on stderr.
 
@@ -528,6 +540,7 @@ class JsonProgress:
     def __init__(self, *_args, **_kwargs) -> None:
         self._stream = sys.stderr
         self._begun: set[str] = set()
+        self._reader_gone = False
 
     def __enter__(self) -> JsonProgress:
         return self
@@ -536,8 +549,14 @@ class JsonProgress:
         pass
 
     def _emit(self, event: dict) -> None:
-        self._stream.write(json.dumps(event) + "\n")
-        self._stream.flush()
+        if self._reader_gone:
+            return
+        try:
+            self._stream.write(json.dumps(event) + "\n")
+            self._stream.flush()
+        except OSError:
+            self._reader_gone = True
+            _point_stream_at_devnull(self._stream)
 
     def begin(self, key: str) -> None:
         self._begun.add(key)

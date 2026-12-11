@@ -950,7 +950,7 @@ class TestDoTranscribeAndSummarize:
         assert "Summary" in (tmp_path / "summary.md").read_text()
 
     def test_transcript_language_is_passed_to_summarizer(self, tmp_path):
-        """Item 7: infer summary language from the transcript, never force it (Yanis, 2026-08-24)."""
+        """Item 7: infer summary language from the transcript, never force it (maintainer decision, 2026-08-24)."""
         from clew.pipeline import _do_transcribe_and_summarize
 
         config = Config()
@@ -1900,147 +1900,132 @@ class TestTranscribeDualTrack:
         assert {seg.speaker for seg in result.segments} == {"SPEAKER_00", "Owner"}
 
 
-class TestRelabelSpeakersWithVoiceprints:
-    def test_relabels_matching_cluster(self, tmp_path):
-        from clew.pipeline import _relabel_speakers_with_voiceprints_and_assignments
+class TestRelabelSpeakersWithVoiceIdentities:
+    def _enrolled_db(self, tmp_path, **voices):
         from clew.speakers.base import VoiceprintDB
 
         db_path = tmp_path / "voiceprints.json"
         db = VoiceprintDB()
-        db.upsert("Alice", [1.0, 0.0, 0.0])
+        for name, embedding in voices.items():
+            db.upsert(name, embedding)
         db.save(db_path)
+        return db_path
 
+    def test_relabels_matching_cluster(self, tmp_path):
+        from clew.pipeline import _relabel_speakers_with_voice_identities
+
+        db_path = self._enrolled_db(tmp_path, Alice=[1.0, 0.0, 0.0])
         result = TranscriptResult(segments=[Segment(text="hi", start=0.0, end=1.0, speaker="SPEAKER_00")])
 
         with mock.patch("clew.speakers.base.VOICEPRINT_DB_PATH", db_path):
-            relabeled, _assignments = _relabel_speakers_with_voiceprints_and_assignments(
-                result, {"SPEAKER_00": [0.99, 0.01, 0.0]}
-            )
+            relabeled, identities = _relabel_speakers_with_voice_identities(result, {"SPEAKER_00": [0.99, 0.01, 0.0]})
 
         assert relabeled.segments[0].speaker == "Alice"
+        assert identities["SPEAKER_00"].status == "enrolled"
 
-    def test_unmatched_cluster_gets_unknown_label(self, tmp_path):
-        from clew.pipeline import _relabel_speakers_with_voiceprints_and_assignments
-        from clew.speakers.base import VoiceprintDB
+    def test_unmatched_cluster_becomes_a_numbered_voice_never_unknown_dash_n(self, tmp_path):
+        from clew.pipeline import _relabel_speakers_with_voice_identities
 
-        db_path = tmp_path / "voiceprints.json"
-        db = VoiceprintDB()
-        db.upsert("Alice", [1.0, 0.0, 0.0])
-        db.save(db_path)
-
+        db_path = self._enrolled_db(tmp_path, Alice=[1.0, 0.0, 0.0])
         result = TranscriptResult(segments=[Segment(text="hi", start=0.0, end=1.0, speaker="SPEAKER_00")])
 
         with mock.patch("clew.speakers.base.VOICEPRINT_DB_PATH", db_path):
-            relabeled, _assignments = _relabel_speakers_with_voiceprints_and_assignments(
-                result, {"SPEAKER_00": [0.0, 0.0, 1.0]}
-            )
+            relabeled, _identities = _relabel_speakers_with_voice_identities(result, {"SPEAKER_00": [0.0, 0.0, 1.0]})
 
-        assert relabeled.segments[0].speaker == "Unknown-1"
+        assert relabeled.segments[0].speaker == "Voix 1"
 
-    def test_no_embeddings_returns_result_unchanged(self, tmp_path):
-        from clew.pipeline import _relabel_speakers_with_voiceprints_and_assignments
-
-        result = TranscriptResult(segments=[Segment(text="hi", start=0.0, end=1.0, speaker="SPEAKER_00")])
-
-        relabeled, _assignments = _relabel_speakers_with_voiceprints_and_assignments(result, {})
-
-        assert relabeled.segments[0].speaker == "SPEAKER_00"
-
-    def test_no_enrolled_voiceprints_returns_result_unchanged(self, tmp_path):
-        from clew.pipeline import _relabel_speakers_with_voiceprints_and_assignments
-
-        db_path = tmp_path / "voiceprints.json"
-
-        result = TranscriptResult(segments=[Segment(text="hi", start=0.0, end=1.0, speaker="SPEAKER_00")])
-
-        with mock.patch("clew.speakers.base.VOICEPRINT_DB_PATH", db_path):
-            relabeled, _assignments = _relabel_speakers_with_voiceprints_and_assignments(
-                result, {"SPEAKER_00": [0.99, 0.01, 0.0]}
-            )
-
-        assert relabeled.segments[0].speaker == "SPEAKER_00"
-
-    def test_non_dict_embeddings_returns_result_unchanged(self, tmp_path):
-        from clew.pipeline import _relabel_speakers_with_voiceprints_and_assignments
-
-        result = TranscriptResult(segments=[Segment(text="hi", start=0.0, end=1.0, speaker="SPEAKER_00")])
-
-        relabeled, _assignments = _relabel_speakers_with_voiceprints_and_assignments(result, mock.MagicMock())
-
-        assert relabeled.segments[0].speaker == "SPEAKER_00"
-
-    def test_segments_without_speaker_are_untouched(self, tmp_path):
-        from clew.pipeline import _relabel_speakers_with_voiceprints_and_assignments
-        from clew.speakers.base import VoiceprintDB
-
-        db_path = tmp_path / "voiceprints.json"
-        db = VoiceprintDB()
-        db.upsert("Alice", [1.0, 0.0, 0.0])
-        db.save(db_path)
-
-        result = TranscriptResult(segments=[Segment(text="hi", start=0.0, end=1.0, speaker=None)])
-
-        with mock.patch("clew.speakers.base.VOICEPRINT_DB_PATH", db_path):
-            relabeled, _assignments = _relabel_speakers_with_voiceprints_and_assignments(
-                result, {"SPEAKER_00": [0.99, 0.01, 0.0]}
-            )
-
-        assert relabeled.segments[0].speaker is None
-
-
-class TestRelabelSpeakersWithVoiceprintsAndAssignments:
-    """Renames diarized cluster labels to enrolled names where matched, and
-    additionally reports which (cluster, name) pairs were actually matched,
-    for speaker_embeddings.json."""
-
-    def test_matched_cluster_is_reported_unmatched_is_not(self, tmp_path):
-        from clew.pipeline import _relabel_speakers_with_voiceprints_and_assignments
-        from clew.speakers.base import VoiceprintDB
-
-        db_path = tmp_path / "voiceprints.json"
-        db = VoiceprintDB()
-        db.upsert("Alice", [1.0, 0.0, 0.0])
-        db.save(db_path)
+    def test_with_nobody_enrolled_the_raw_cluster_id_still_never_reaches_the_transcript(self, tmp_path):
+        from clew.pipeline import _relabel_speakers_with_voice_identities
 
         result = TranscriptResult(
             segments=[
-                Segment(text="hi", start=0.0, end=1.0, speaker="SPEAKER_00"),
-                Segment(text="yo", start=1.0, end=2.0, speaker="SPEAKER_01"),
+                Segment(text="second", start=5.0, end=6.0, speaker="SPEAKER_00"),
+                Segment(text="first", start=1.0, end=2.0, speaker="SPEAKER_01"),
             ]
         )
 
-        with mock.patch("clew.speakers.base.VOICEPRINT_DB_PATH", db_path):
-            relabeled, assignments = _relabel_speakers_with_voiceprints_and_assignments(
-                result, {"SPEAKER_00": [0.99, 0.01, 0.0], "SPEAKER_01": [0.0, 0.0, 1.0]}
+        with mock.patch("clew.speakers.base.VOICEPRINT_DB_PATH", tmp_path / "absent.json"):
+            relabeled, identities = _relabel_speakers_with_voice_identities(
+                result, {"SPEAKER_00": [0.1, 0.2, 0.3], "SPEAKER_01": [0.3, 0.2, 0.1]}
             )
 
-        assert relabeled.segments[0].speaker == "Alice"
-        assert relabeled.segments[1].speaker == "Unknown-1"
-        assert assignments == {"SPEAKER_00": "Alice"}
+        assert [seg.speaker for seg in relabeled.segments] == ["Voix 2", "Voix 1"]
+        assert {i.status for i in identities.values()} == {"unknown"}
 
-    def test_no_enrolled_voiceprints_yields_empty_assignments(self, tmp_path):
-        from clew.pipeline import _relabel_speakers_with_voiceprints_and_assignments
+    def test_clusters_numbered_by_first_speech_not_by_embedding_dict_order(self, tmp_path):
+        from clew.pipeline import _relabel_speakers_with_voice_identities
 
-        db_path = tmp_path / "voiceprints.json"
+        result = TranscriptResult(
+            segments=[
+                Segment(text="a", start=40.0, end=41.0, speaker="SPEAKER_00"),
+                Segment(text="b", start=2.0, end=3.0, speaker="SPEAKER_01"),
+            ]
+        )
+
+        with mock.patch("clew.speakers.base.VOICEPRINT_DB_PATH", tmp_path / "absent.json"):
+            relabeled, _ = _relabel_speakers_with_voice_identities(result, {"SPEAKER_00": [1.0], "SPEAKER_01": [2.0]})
+
+        by_text = {seg.text: seg.speaker for seg in relabeled.segments}
+        assert by_text == {"a": "Voix 2", "b": "Voix 1"}
+
+    def test_a_voice_is_numbered_by_its_earliest_line_not_its_latest(self, tmp_path):
+        from clew.pipeline import _relabel_speakers_with_voice_identities
+
+        result = TranscriptResult(
+            segments=[
+                Segment(text="a", start=0.0, end=1.0, speaker="SPEAKER_00"),
+                Segment(text="b", start=10.0, end=11.0, speaker="SPEAKER_01"),
+                Segment(text="c", start=50.0, end=51.0, speaker="SPEAKER_00"),
+            ]
+        )
+
+        with mock.patch("clew.speakers.base.VOICEPRINT_DB_PATH", tmp_path / "absent.json"):
+            relabeled, _ = _relabel_speakers_with_voice_identities(result, {"SPEAKER_00": [1.0], "SPEAKER_01": [2.0]})
+
+        assert [seg.speaker for seg in relabeled.segments] == ["Voix 1", "Voix 2", "Voix 1"]
+
+    def test_a_diarized_transcript_without_any_embedding_still_gets_stable_labels(self, tmp_path):
+        from clew.pipeline import _relabel_speakers_with_voice_identities
+
         result = TranscriptResult(segments=[Segment(text="hi", start=0.0, end=1.0, speaker="SPEAKER_00")])
 
-        with mock.patch("clew.speakers.base.VOICEPRINT_DB_PATH", db_path):
-            relabeled, assignments = _relabel_speakers_with_voiceprints_and_assignments(
-                result, {"SPEAKER_00": [0.99, 0.01, 0.0]}
-            )
+        with mock.patch("clew.speakers.base.VOICEPRINT_DB_PATH", tmp_path / "absent.json"):
+            relabeled, identities = _relabel_speakers_with_voice_identities(result, {})
 
-        assert assignments == {}
-        assert relabeled.segments[0].speaker == "SPEAKER_00"
+        assert relabeled.segments[0].speaker == "Voix 1"
+        assert identities["SPEAKER_00"].score is None
 
-    def test_empty_embeddings_yields_empty_assignments(self):
-        from clew.pipeline import _relabel_speakers_with_voiceprints_and_assignments
+    def test_words_follow_their_segment_label(self, tmp_path):
+        from clew.pipeline import _relabel_speakers_with_voice_identities
+
+        words = [Word(text="hi", start=0.0, end=0.5, speaker="SPEAKER_00")]
+        result = TranscriptResult(segments=[Segment(text="hi", start=0.0, end=1.0, speaker="SPEAKER_00", words=words)])
+
+        with mock.patch("clew.speakers.base.VOICEPRINT_DB_PATH", tmp_path / "absent.json"):
+            relabeled, _ = _relabel_speakers_with_voice_identities(result, {"SPEAKER_00": [1.0]})
+
+        assert relabeled.segments[0].words[0].speaker == "Voix 1"
+
+    def test_non_dict_embeddings_returns_result_unchanged(self):
+        from clew.pipeline import _relabel_speakers_with_voice_identities
 
         result = TranscriptResult(segments=[Segment(text="hi", start=0.0, end=1.0, speaker="SPEAKER_00")])
 
-        relabeled, assignments = _relabel_speakers_with_voiceprints_and_assignments(result, {})
+        relabeled, identities = _relabel_speakers_with_voice_identities(result, mock.MagicMock())
 
-        assert assignments == {}
         assert relabeled.segments[0].speaker == "SPEAKER_00"
+        assert identities == {}
+
+    def test_segments_without_speaker_are_untouched(self, tmp_path):
+        from clew.pipeline import _relabel_speakers_with_voice_identities
+
+        result = TranscriptResult(segments=[Segment(text="hi", start=0.0, end=1.0, speaker=None)])
+
+        with mock.patch("clew.speakers.base.VOICEPRINT_DB_PATH", tmp_path / "absent.json"):
+            relabeled, identities = _relabel_speakers_with_voice_identities(result, {})
+
+        assert relabeled.segments[0].speaker is None
+        assert identities == {}
 
 
 class TestTranscribeAndIdentify:
@@ -2067,24 +2052,7 @@ class TestTranscribeAndIdentify:
         mock_transcriber.transcribe.assert_called_once_with(audio_path)
         assert result.segments[0].speaker == "Alice"
 
-    def test_no_enrollment_db_leaves_diarized_labels_as_is(self, tmp_path):
-        from clew.pipeline import _transcribe_and_identify
-
-        audio_path = tmp_path / "system.wav"
-
-        mock_transcriber = mock.MagicMock()
-        mock_transcriber.transcribe.return_value = TranscriptResult(
-            segments=[Segment(text="hi", start=0.0, end=1.0, speaker="SPEAKER_00")]
-        )
-        mock_transcriber.last_speaker_embeddings = {"SPEAKER_00": [0.99, 0.01, 0.0]}
-
-        db_path = tmp_path / "voiceprints.json"
-        with mock.patch("clew.speakers.base.VOICEPRINT_DB_PATH", db_path):
-            result = _transcribe_and_identify(mock_transcriber, audio_path, tmp_path)
-
-        assert result.segments[0].speaker == "SPEAKER_00"
-
-    def test_persists_speaker_embeddings_json_next_to_audio(self, tmp_path):
+    def test_persists_the_identities_so_a_label_can_be_traced_back_to_its_cluster(self, tmp_path):
         from clew.pipeline import SPEAKER_EMBEDDINGS_FILENAME, _transcribe_and_identify
         from clew.speakers.base import VoiceprintDB
 
@@ -2099,7 +2067,10 @@ class TestTranscribeAndIdentify:
 
         mock_transcriber = mock.MagicMock()
         mock_transcriber.transcribe.return_value = TranscriptResult(
-            segments=[Segment(text="hi", start=0.0, end=1.0, speaker="SPEAKER_00")]
+            segments=[
+                Segment(text="hi", start=0.0, end=1.0, speaker="SPEAKER_00"),
+                Segment(text="yo", start=1.0, end=2.0, speaker="SPEAKER_01"),
+            ]
         )
         mock_transcriber.last_speaker_embeddings = {
             "SPEAKER_00": [0.99, 0.01, 0.0],
@@ -2109,16 +2080,15 @@ class TestTranscribeAndIdentify:
         with mock.patch("clew.speakers.base.VOICEPRINT_DB_PATH", db_path):
             _transcribe_and_identify(mock_transcriber, audio_path, meeting_dir)
 
-        out_path = meeting_dir / SPEAKER_EMBEDDINGS_FILENAME
-        assert out_path.exists()
-        data = json.loads(out_path.read_text())
-        assert data == {
-            "version": 1,
-            "clusters": {"SPEAKER_00": [0.99, 0.01, 0.0], "SPEAKER_01": [0.0, 0.0, 1.0]},
-            "assignments": {"SPEAKER_00": "Alice"},
-        }
+        data = json.loads((meeting_dir / SPEAKER_EMBEDDINGS_FILENAME).read_text())
+        assert data["version"] == 2
+        assert data["clusters"] == {"SPEAKER_00": [0.99, 0.01, 0.0], "SPEAKER_01": [0.0, 0.0, 1.0]}
+        assert data["assignments"] == {"SPEAKER_00": "Alice"}
+        assert data["identities"]["SPEAKER_00"]["label"] == "Alice"
+        assert data["identities"]["SPEAKER_01"]["label"] == "Voix 1"
+        assert data["identities"]["SPEAKER_01"]["status"] == "unknown"
 
-    def test_writes_nothing_when_no_speaker_embeddings(self, tmp_path):
+    def test_writes_nothing_when_nothing_was_diarized(self, tmp_path):
         from clew.pipeline import SPEAKER_EMBEDDINGS_FILENAME, _transcribe_and_identify
 
         meeting_dir = tmp_path / "meeting"
@@ -2134,10 +2104,6 @@ class TestTranscribeAndIdentify:
         assert not (meeting_dir / SPEAKER_EMBEDDINGS_FILENAME).exists()
 
     def test_non_dict_last_speaker_embeddings_never_crashes_or_writes(self, tmp_path):
-        # A loosely mocked transcriber (last_speaker_embeddings never set) hands back
-        # an auto-generated MagicMock attribute, not a dict -- the same shape
-        # TestDoTranscribeAndSummarizeDualTrack's mock_transcriber has. Must never
-        # crash json.dumps and must never write a file from non-dict data.
         from clew.pipeline import SPEAKER_EMBEDDINGS_FILENAME, _transcribe_and_identify
 
         meeting_dir = tmp_path / "meeting"
@@ -3062,7 +3028,7 @@ class TestReprocess:
             run_reprocess(config, str(tmp_path))
             mock_ts.assert_called_once_with(config, audio_path, tmp_path)
 
-    def test_deletes_stale_transcript_and_summary_before_reprocessing(self, tmp_path):
+    def test_stale_transcript_and_summary_do_not_survive_a_finished_reprocess(self, tmp_path):
         from clew.pipeline import run_reprocess
 
         audio_path = tmp_path / "recording.wav"
@@ -3080,7 +3046,7 @@ class TestReprocess:
         assert not transcript_path.exists()
         assert not summary_path.exists()
 
-    def test_removes_stale_speaker_embeddings_before_reprocessing(self, tmp_path):
+    def test_stale_speaker_embeddings_do_not_survive_a_finished_reprocess(self, tmp_path):
         from clew.pipeline import SPEAKER_EMBEDDINGS_FILENAME, run_reprocess
 
         audio_path = tmp_path / "recording.wav"
@@ -3143,6 +3109,7 @@ class TestRunPurge:
 
         meeting_dir = tmp_path / "2026-01-01_1200"
         meeting_dir.mkdir()
+        (meeting_dir / "transcript.md").write_text("# Transcript")
         audio_path = meeting_dir / "recording.wav"
         audio_path.write_bytes(b"fake audio")
         self._age_file(audio_path, days=9999)
@@ -3159,6 +3126,7 @@ class TestRunPurge:
 
         meeting_dir = tmp_path / "2026-01-01_1200"
         meeting_dir.mkdir()
+        (meeting_dir / "transcript.md").write_text("# Transcript")
         audio_path = meeting_dir / "recording.wav"
         audio_path.write_bytes(b"fake audio")
 
@@ -3176,6 +3144,7 @@ class TestRunPurge:
 
         meeting_dir = tmp_path / "2026-01-01_1200"
         meeting_dir.mkdir()
+        (meeting_dir / "transcript.md").write_text("# Transcript")
         audio_path = meeting_dir / "recording.wav"
         audio_path.write_bytes(b"fake audio")
         embeddings_path = meeting_dir / SPEAKER_EMBEDDINGS_FILENAME
@@ -3193,6 +3162,7 @@ class TestRunPurge:
 
         meeting_dir = tmp_path / "2026-01-01_1200"
         meeting_dir.mkdir()
+        (meeting_dir / "transcript.md").write_text("# Transcript")
         audio_path = meeting_dir / "recording.wav"
         audio_path.write_bytes(b"fake audio")
         embeddings_path = meeting_dir / SPEAKER_EMBEDDINGS_FILENAME
@@ -3210,6 +3180,7 @@ class TestRunPurge:
 
         meeting_dir = tmp_path / "2026-01-01_1200"
         meeting_dir.mkdir()
+        (meeting_dir / "transcript.md").write_text("# Transcript")
         audio_path = meeting_dir / "recording.wav"
         system_path = meeting_dir / "system.wav"
         mic_path = meeting_dir / "mic.wav"
@@ -3231,12 +3202,14 @@ class TestRunPurge:
 
         old_dir = tmp_path / "2020-01-01_1200"
         old_dir.mkdir()
+        (old_dir / "transcript.md").write_text("# Transcript")
         old_audio = old_dir / "recording.wav"
         old_audio.write_bytes(b"old")
         self._age_file(old_audio, days=60)
 
         recent_dir = tmp_path / "2026-07-01_1200"
         recent_dir.mkdir()
+        (recent_dir / "transcript.md").write_text("# Transcript")
         recent_audio = recent_dir / "recording.wav"
         recent_audio.write_bytes(b"recent")
 
@@ -3253,6 +3226,7 @@ class TestRunPurge:
 
         meeting_dir = tmp_path / "2026-01-01_1200"
         meeting_dir.mkdir()
+        (meeting_dir / "transcript.md").write_text("# Transcript")
         audio_path = meeting_dir / "recording.wav"
         audio_path.write_bytes(b"fake audio")
         self._age_file(audio_path, days=10)
@@ -3270,6 +3244,7 @@ class TestRunPurge:
 
         meeting_dir = tmp_path / "2026-01-01_1200"
         meeting_dir.mkdir()
+        (meeting_dir / "transcript.md").write_text("# Transcript")
         audio_path = meeting_dir / "recording.wav"
         audio_path.write_bytes(b"fake audio")
 
@@ -3851,3 +3826,46 @@ class TestBackfillDerivedArtifacts:
 
         with pytest.raises(SystemExit):
             run_backfill(config, str(missing))
+
+
+class TestTranscriptionEngineMetadata:
+    def test_engine_name_survives_to_the_saved_transcript_folder(self, tmp_path):
+        from clew.pipeline import _do_transcribe_and_summarize
+
+        config = Config()
+        config.summarization.enabled = False
+        config.progress_mode = "json"
+        engine = mock.Mock(engine="Qwen3-ASR 1.7B MLX 8bit local", last_speaker_embeddings={})
+        engine.transcribe.return_value = TranscriptResult(
+            segments=[Segment(text="Bonjour", start=0, end=1)], duration=1
+        )
+        with (
+            mock.patch("clew.pipeline._create_transcriber", return_value=engine),
+            mock.patch("clew.pipeline._generate_and_save_envelope"),
+        ):
+            _do_transcribe_and_summarize(config, tmp_path / "clip.wav", tmp_path, summarize=False)
+
+        info = json.loads((tmp_path / "transcription_engine.json").read_text())
+        assert info == {"engine": "Qwen3-ASR 1.7B MLX 8bit local", "fallback_used": False, "voices": {"status": "off"}}
+
+    @pytest.mark.parametrize("mixed", [False, True])
+    def test_saved_audio_source_controls_real_pipeline_track_selection(self, tmp_path, mixed):
+        from clew.pipeline import _do_transcribe_and_summarize
+
+        config = Config()
+        config.summarization.enabled = False
+        for name in ("recording.wav", "system.wav", "mic.wav"):
+            (tmp_path / name).touch()
+        if mixed:
+            (tmp_path / "transcription_input.json").write_text(json.dumps({"mode": "mixed"}))
+        engine = mock.Mock(last_speaker_embeddings={})
+        engine.transcribe.return_value = TranscriptResult(segments=[], duration=0)
+        with (
+            mock.patch("clew.pipeline._create_transcriber", return_value=engine),
+            mock.patch("clew.pipeline._generate_and_save_envelope"),
+            mock.patch("clew.pipeline.gate_silent_mic_segments", side_effect=lambda result, path: result),
+        ):
+            _do_transcribe_and_summarize(config, tmp_path / "recording.wav", tmp_path, summarize=False)
+
+        paths = [call.args[0].name for call in engine.transcribe.call_args_list]
+        assert paths == (["recording.wav"] if mixed else ["system.wav", "mic.wav"])

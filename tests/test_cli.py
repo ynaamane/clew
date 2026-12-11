@@ -265,6 +265,15 @@ class TestReprocessCommand:
         assert config.summarization.template == "brief"
         assert mock_reprocess.call_args[0][1] == str(tmp_path)
 
+    def test_reprocess_without_a_local_model_keeps_configured_engine(self, tmp_path):
+        runner = CliRunner()
+        with _mock_config(), mock.patch("clew.pipeline.run_reprocess") as mock_reprocess:
+            result = runner.invoke(cli, ["reprocess", str(tmp_path)])
+
+        assert result.exit_code == 0, result.output
+        config = mock_reprocess.call_args[0][0]
+        assert config.transcription.engine == "whisperx"
+
     def test_reprocess_diarize_flag_enables_diarization(self, tmp_path):
         runner = CliRunner()
         with _mock_config(), mock.patch("clew.pipeline.run_reprocess") as mock_reprocess:
@@ -943,7 +952,7 @@ class TestSuggestEnrollmentCommand:
         from clew.speakers.enrollment_suggest import Suggestion
 
         suggestion = Suggestion(
-            cluster="SPEAKER_00", name="Devon", evidence=[mock.Mock(), mock.Mock()], confidence="high"
+            cluster="SPEAKER_00", name="Dana", evidence=[mock.Mock(), mock.Mock()], confidence="high"
         )
         runner = CliRunner()
         with (
@@ -957,12 +966,12 @@ class TestSuggestEnrollmentCommand:
 
         assert result.exit_code == 0
         assert "SPEAKER_00" in result.output
-        assert "Devon" in result.output
+        assert "Dana" in result.output
         assert "high" in result.output
 
     def test_roster_from_config_is_passed_to_build_and_arbiter(self, tmp_path):
         config = Config()
-        config.speakers.known = ["Kamal", "Yanis"]
+        config.speakers.known = ["Kim", "Alice"]
         runner = CliRunner()
         with (
             _mock_config(config),
@@ -974,15 +983,15 @@ class TestSuggestEnrollmentCommand:
             result = runner.invoke(cli, ["suggest-enrollment", str(tmp_path)])
 
         assert result.exit_code == 0
-        assert mock_build.call_args[1]["roster"] == ["Kamal", "Yanis"]
-        assert mock_suggest.call_args[1]["roster"] == ["Kamal", "Yanis"]
+        assert mock_build.call_args[1]["roster"] == ["Kim", "Alice"]
+        assert mock_suggest.call_args[1]["roster"] == ["Kim", "Alice"]
 
     def test_never_calls_any_enroll_or_unenroll_function(self, tmp_path):
         # Never-auto-enroll invariant, verified structurally rather than trusted:
         # patch the real enrollment write paths and assert they are untouched.
         from clew.speakers.enrollment_suggest import Suggestion
 
-        suggestion = Suggestion(cluster="SPEAKER_00", name="Devon", evidence=[], confidence="high")
+        suggestion = Suggestion(cluster="SPEAKER_00", name="Dana", evidence=[], confidence="high")
         runner = CliRunner()
         with (
             _mock_config(),
@@ -1039,7 +1048,7 @@ class TestSuggestEnrollmentCommand:
         db_path = tmp_path / "voiceprints.json"
         config = Config()
         config.diarization.hf_token = "hf_test_token"
-        presence = MicPresence(cluster="SPEAKER_00", name="Kamal", score=0.8, status="matched", start=1.0, end=5.0)
+        presence = MicPresence(cluster="SPEAKER_00", name="Kim", score=0.8, status="matched", start=1.0, end=5.0)
         runner = CliRunner()
         with (
             _mock_config(config),
@@ -1056,7 +1065,7 @@ class TestSuggestEnrollmentCommand:
             result = runner.invoke(cli, ["suggest-enrollment", str(tmp_path)])
 
         assert result.exit_code == 0
-        assert "Mic presence: cluster=SPEAKER_00 score=0.800 name=Kamal status=matched" in result.output
+        assert "Mic presence: cluster=SPEAKER_00 score=0.800 name=Kim status=matched" in result.output
         assert mock_build.call_args[1]["mic_presence"] == presence
         mock_resolve.assert_called_once()
 
@@ -1188,8 +1197,8 @@ class TestSuggestEnrollmentCommand:
         from clew.speakers.enrollment_suggest import Suggestion
         from clew.speakers.mic_presence import MicPresence
 
-        suggestion = Suggestion(cluster="SPEAKER_00", name="Devon", evidence=[], confidence="high")
-        presence = MicPresence(cluster="SPEAKER_01", name="Kamal", score=0.8, status="matched", start=1.0, end=5.0)
+        suggestion = Suggestion(cluster="SPEAKER_00", name="Dana", evidence=[], confidence="high")
+        presence = MicPresence(cluster="SPEAKER_01", name="Kim", score=0.8, status="matched", start=1.0, end=5.0)
         transcript_stub = mock.Mock()
         report_stub = {"version": 1, "generated_at": "x", "clusters": [], "suggestions": [], "mic_presence": None}
         written_path = tmp_path / "enrollment_suggestions.json"
@@ -1242,7 +1251,7 @@ class TestSuggestEnrollmentCommand:
         # not --write is passed -- --write only adds the report + final line.
         from clew.speakers.enrollment_suggest import Suggestion
 
-        suggestion = Suggestion(cluster="SPEAKER_00", name="Devon", evidence=[], confidence="high")
+        suggestion = Suggestion(cluster="SPEAKER_00", name="Dana", evidence=[], confidence="high")
         runner = CliRunner()
 
         def _run(args):
@@ -1272,8 +1281,8 @@ class TestSuggestEnrollmentCommand:
         without_write = _run(["suggest-enrollment", str(tmp_path)])
         with_write = _run(["suggest-enrollment", str(tmp_path), "--write"])
 
-        assert "SPEAKER_00 -> Devon" in without_write.output
-        assert "SPEAKER_00 -> Devon" in with_write.output
+        assert "SPEAKER_00 -> Dana" in without_write.output
+        assert "SPEAKER_00 -> Dana" in with_write.output
         assert "Wrote" not in without_write.output
         assert "Wrote" in with_write.output
 

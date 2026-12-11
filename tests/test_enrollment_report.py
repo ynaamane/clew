@@ -232,7 +232,7 @@ class TestBuildEnrollmentReportSuggestions:
         transcript = TranscriptResult(segments=[], duration=100.0)
         suggestion = Suggestion(
             cluster="SPEAKER_00",
-            name="Kamal",
+            name="Kim",
             confidence="high",
             evidence=[
                 _evidence(EvidenceKind.SELF_INTRO, 0.0, 1.0),
@@ -246,7 +246,7 @@ class TestBuildEnrollmentReportSuggestions:
         assert report["suggestions"] == [
             {
                 "cluster": "SPEAKER_00",
-                "name": "Kamal",
+                "name": "Kim",
                 "confidence": "high",
                 "evidence_count": 2,
                 "evidence_kinds": ["mic_presence", "self_intro"],
@@ -366,3 +366,43 @@ class TestWriteEnrollmentReport:
         assert after.st_mtime_ns == before.st_mtime_ns
         assert after.st_size == before.st_size
         assert json.loads(out_path.read_text()) == report2
+
+
+class TestReportLabelsAfterRelabel:
+    def test_unnamed_voice_labels_are_reported_as_clusters(self, tmp_path):
+        (tmp_path / "system.wav").touch()
+        transcript = TranscriptResult(
+            segments=[_seg("Voix 1", 30.0), _seg("Voix 2", 60.0), _seg("Alice", 70.0), _seg("F", 99.0)],
+            duration=100.0,
+        )
+
+        report = build_enrollment_report(transcript, tmp_path, [], None, now=_FIXED_NOW)
+
+        assert {c["label"] for c in report["clusters"]} == {"Voix 1", "Voix 2"}
+
+    @pytest.mark.parametrize("label", ["Voix", "Voix 1b", "voix 1", "Voix  1", "Voix -1", "Voix 1 "])
+    def test_only_the_exact_unnamed_voice_shape_is_admitted(self, tmp_path, label):
+        transcript = TranscriptResult(segments=[_seg(label, 30.0)], duration=100.0)
+
+        report = build_enrollment_report(transcript, tmp_path, [], None, now=_FIXED_NOW)
+
+        assert report["clusters"] == []
+
+    def test_a_persisted_vector_is_found_through_the_label_the_transcript_shows(self, tmp_path):
+        (tmp_path / SPEAKER_EMBEDDINGS_FILENAME).write_text(
+            json.dumps(
+                {
+                    "version": 2,
+                    "clusters": {"SPEAKER_04": [0.1, 0.2]},
+                    "assignments": {},
+                    "identities": {"SPEAKER_04": {"label": "Voix 1", "status": "unknown", "name": None, "score": None}},
+                }
+            )
+        )
+        transcript = TranscriptResult(segments=[_seg("Voix 1", 0.0), _seg("F", 50.0)], duration=100.0)
+
+        report = build_enrollment_report(transcript, tmp_path, [], None, now=_FIXED_NOW)
+
+        cluster = next(c for c in report["clusters"] if c["label"] == "Voix 1")
+        assert cluster["enrollable"] is True
+        assert cluster["reason"] is None

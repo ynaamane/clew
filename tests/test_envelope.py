@@ -84,12 +84,13 @@ class TestComputeRMSEnvelope:
 
     def test_real_file_reference_measurement(self):
         """Validate against the real recording reference measurement."""
+        import os
         from pathlib import Path
 
-        audio_path = Path("/Users/yanisnaamane/clew/2026-07-27_1536_project-technical-review-key-points/recording.wav")
-
-        if not audio_path.exists():
-            pytest.skip("Reference recording not available on this machine")
+        reference = os.environ.get("CLEW_REFERENCE_RECORDING")
+        if not reference or not Path(reference).exists():
+            pytest.skip("Reference recording not available on this machine (set CLEW_REFERENCE_RECORDING)")
+        audio_path = Path(reference)
 
         envelope = generate_envelope_from_file(audio_path, n_buckets=170)
         assert envelope is not None, "real recording file must produce an envelope, not None"

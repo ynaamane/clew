@@ -12,22 +12,20 @@ attempted -- a NAME is never resolved off a single jump.
 
 from __future__ import annotations
 
-import json
-import re
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from clew.pipeline import _MIC_SEGMENT_SILENCE_THRESHOLD, SPEAKER_EMBEDDINGS_FILENAME
+from clew.pipeline import _MIC_SEGMENT_SILENCE_THRESHOLD
 from clew.speakers.base import DEFAULT_MATCH_THRESHOLD, VoiceprintDB
 from clew.speakers.cluster_audio import cut_clip, write_cluster_clip
 from clew.speakers.matching import cosine_similarity, match_speaker
+from clew.speakers.naming import UNRESOLVED_VOICE_LABEL_RE
+from clew.speakers.persisted import embeddings_by_label, read_persisted
 
 _DEFAULT_WINDOW_SECONDS = 0.5
 _DEFAULT_MAX_TOTAL_SECONDS = 30.0
 _DEFAULT_MIN_VOICED_SECONDS = 2.0
-
-_SPEAKER_LABEL_RE = re.compile(r"^SPEAKER_\d+$")
 
 
 def voiced_spans(
@@ -183,22 +181,18 @@ def resolve_mic_presence(
 
 
 def cluster_embeddings_for(meeting_dir: Path, transcript, embedder_factory) -> dict[str, list[float]]:
-    """speaker_embeddings.json's "clusters" when that file already exists for
-    this meeting; otherwise embed each SPEAKER_NN cluster's own long mid-run clip
+    """speaker_embeddings.json's vectors, keyed by the label the transcript shows,
+    when that file already exists for this meeting; otherwise embed each unresolved
+    (SPEAKER_NN or "Voix N") cluster's own long mid-run clip
     (clew.speakers.cluster_audio, block A1), skipping any cluster with no
     qualifying span or missing retained audio rather than raising. {} when
     neither path yields anything. The embedder is constructed at most once, and
     only when actually needed."""
-    persisted_path = meeting_dir / SPEAKER_EMBEDDINGS_FILENAME
-    if persisted_path.exists():
-        try:
-            data = json.loads(persisted_path.read_text())
-            return data.get("clusters", {})
-        except (OSError, ValueError):
-            pass
+    if read_persisted(meeting_dir) is not None:
+        return embeddings_by_label(meeting_dir)
 
     labels = sorted(
-        {seg.speaker for seg in transcript.segments if seg.speaker and _SPEAKER_LABEL_RE.match(seg.speaker)}
+        {seg.speaker for seg in transcript.segments if seg.speaker and UNRESOLVED_VOICE_LABEL_RE.fullmatch(seg.speaker)}
     )
     if not labels:
         return {}

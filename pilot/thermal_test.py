@@ -1,7 +1,7 @@
 """Continuous-run thermal/RTF test for the Canary-vs-WhisperX A/B pilot.
 
 The ticket asks for a 60-min continuous run; the only available audio is a
-30.5s clip (the FEBLOC fallback, or a real Yanis-provided clip -- either
+30.5s clip (the FEBLOC fallback, or a real maintainer-provided clip -- either
 way, a single clip is never going to be an hour long). Loops transcription
 of the same clip back-to-back until the target duration is reached -- the
 standard technique for a sustained-load thermal test, since the point is

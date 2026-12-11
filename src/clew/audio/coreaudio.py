@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import platform
 import shutil
 import signal
 import subprocess
 import sys
-import urllib.request
 from pathlib import Path
 
 import click
@@ -27,33 +25,6 @@ _BINARY_CANDIDATES = [
 ]
 
 _CACHE_DIR = Path.home() / ".local" / "share" / "ownscribe" / "bin"
-_DOWNLOAD_URL = "https://github.com/paberr/ownscribe/releases/latest/download/ownscribe-audio-{arch}"
-
-
-def _download_binary() -> Path | None:
-    """Download the prebuilt ownscribe-audio binary from GitHub Releases."""
-    if sys.platform != "darwin":
-        return None
-
-    arch = platform.machine()
-    if arch not in ("arm64", "x86_64"):
-        return None
-
-    url = _DOWNLOAD_URL.format(arch=arch)
-    dest = _CACHE_DIR / "ownscribe-audio"
-
-    try:
-        _CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        click.echo(f"Downloading ownscribe-audio ({arch}) from GitHub Releases...")
-        urllib.request.urlretrieve(url, dest)
-        dest.chmod(0o755)
-        click.echo(f"Saved to {dest}")
-        return dest
-    except Exception as e:
-        click.echo(f"Download failed: {e}", err=True)
-        # Clean up partial download
-        dest.unlink(missing_ok=True)
-        return None
 
 
 def binary_supports_separate_tracks(binary: Path) -> bool:
@@ -93,10 +64,7 @@ def _find_binary() -> Path | None:
     if found:
         return Path(found)
 
-    # Try downloading -- this pulls upstream's unpatched release. Callers that need
-    # separate mic/system tracks must check binary_supports_separate_tracks() before
-    # relying on this binary; _find_binary() itself stays a plain locate/fetch.
-    return _download_binary()
+    return None
 
 
 class CoreAudioRecorder(AudioRecorder):
