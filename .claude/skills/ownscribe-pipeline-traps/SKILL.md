@@ -52,6 +52,12 @@ Three states, three renderings, never two: `nil` → "not checked yet" · `[]` �
 
 ## Real fixtures, and one that is off-limits
 
+> **2026-11-18: the July fixtures below are NOT on this machine.** The oldest meeting in `~/clew` is
+> `2026-10-21_1430`; `~/clew/2026-07-27_*` and `/tmp/ms-fixture/` are absent, so
+> `TrackStatusWiringTests` and `AudioTracksPresenceRealSilentTests` go red in `check.sh` for that
+> reason alone. The rules still hold (read-only, never regenerate from another recording); the
+> paragraph describes where they lived, not what exists now.
+
 `~/clew/2026-07-27_1536_project-technical-review-key-points/` is a **real 17.5-minute
 recording of real colleagues**. Read-only, always: never write, move or delete anything under
 `~/clew/`. Do not print transcript content into a report or a commit message. It is the only
@@ -111,8 +117,8 @@ review, because every test ran the default.
 | Constraint | Why | The only working answer |
 |---|---|---|
 | **torchcodec fails to load** | venv links FFmpeg 4-7 (libavutil.56-59), machine has FFmpeg 8 (libavutil.60). Upgrading needs torch≥2.9, which conflicts with the torchaudio<2.9 pin | Bypass it: pyannote's `Audio.__call__` accepts a preloaded `{"waveform","sample_rate"}` dict, checked BEFORE the AudioDecoder path — exactly what `_diarize()` and `whisperx.load_audio()` already produce. A test asserts torchcodec never enters `sys.modules` |
-| **mlx-audio ↔ whisperx** | mlx-audio≥0.4.1 needs huggingface-hub≥1.0; whisperx caps <1.0. No config-only fix exists — `uv.lock` pins one version project-wide regardless of extras or markers | Subprocess overlay: `uv run --with mlx-audio`. Never add it to `pyproject.toml` |
-| **pyannote on MPS** | Returns wrong timestamps; pytorch#181650 (open) crashes pyannote 4.0.4, the pinned version | CPU only. Never `.to('mps')`. Costs nothing — the ASR path is CPU-bound anyway, CTranslate2 has no Metal backend |
+| **mlx-audio ↔ whisperx** | mlx-audio≥0.4.1 needs huggingface-hub≥1.0; whisperx caps <1.0. No config-only fix exists — `uv.lock` pins one version project-wide regardless of extras or markers | A separate interpreter, never `pyproject.toml`. Qwen: dedicated venv `[qwen_mlx] python` (`~/clew-qwen/.venv`) built from the fully pinned `qwen_mlx_requirements.txt` by `scripts/setup-qwen-mlx.sh`, launched `python -I`. **Not** `uv run --offline --with`: that environment lives in uv's cache, and the 2026-11-17 Homebrew upgrade of uv (new cache buckets) killed every local transcription. Canary still uses `uv run --with` and is exposed the same way |
+| **pyannote on MPS** (RESOLVED 2026-08-25, no longer a dead-end) | The old "wrong timestamps / crash" premise did not reproduce on the pinned torch 2.8.0: the Metal kernel behind pytorch#181650 was added after 2.8.0, so MPS was untested, not blocked. The parity gate `scripts/verify_with_token.py check_mps_vs_cpu_diarization` then ran on real audio: bit-faithful (84/84 segments, per-centroid cosine 1.000000, no zero-norm centroid) and 29.46x faster | `diarization.device = "auto"` is the default: MPS when available, CPU otherwise (`_resolve_diarization_device`), `"cpu"` is the explicit escape hatch. Do not hardcode CPU. Re-run the parity gate before ANY torch or pyannote bump, because the crash lead applies to newer torch. Pinned by `tests/test_transcription.py` (`_resolve_diarization_device`). See LESSONS_LEARNED "Diarization" |
 | **`transcription.cpu_threads`** | whisperx defaults to `threads=4`; this project sizes to the **performance**-core count | Do not raise to `os.cpu_count()` — the 4 efficiency cores measurably drag the batch (23-25s vs 20.5s) |
 
 Already optimal, do not "fix": `compute_type=int8`, `batch_size=16`, pyannote VAD,
@@ -133,13 +139,27 @@ the call bleeds into the mic track (`echo_cancellation` mitigates).
 
 ## Testing this pipeline
 
-**`.venv/lib/python3.*/site-packages/clew.pth` hardcodes `/Users/yanisnaamane/meeting-scribe/src`.**
+**`.venv/lib/python3.*/site-packages/_clew.pth` hardcodes the main checkout's `src` (on this machine `~/clew-src/src`).**
 So pytest run from a worktree or a copied tree **silently imports the main checkout's production
 code**. An entire audit once returned a false "this also passes on the old code". Force
 `PYTHONPATH=<tree>/src` and *prove* which tree loaded (assert on `clew.__file__`) before
 believing any number.
 
 `timeout` does not exist on this machine — exit 127, reported as success.
+
+**Mutating code that a `python -I` subprocess runs needs a COPIED venv.** `-I` ignores
+`PYTHONPATH`, so the `_clew.pth` trap above wins again and a subprocess test (the MCP server,
+`clew mcp`) keeps loading the main checkout while you sabotage a copy: every mutant "survives".
+Copy `.venv` next to the copied tree, repoint `_clew.pth` and the `clew` shebang at the copy, and
+hash-check that the copy equals the real file before and after each mutant (2026-11-25: 59 mutants
+run this way, every restore verified).
+
+**Working while the user is RECORDING.** When a meeting ends, the app transcribes through this
+repo's editable `.venv/bin/clew`, so whatever is on disk in `src/clew/` at that moment is what
+runs. While a `*.tmp.wav` exists under `~/clew`: no `uv sync`/`uv add`/`uv run` (all can rewrite
+the venv; use `.venv/bin/python -m pytest`), make every `cli.py`/`pipeline.py` edit complete in
+one write and re-run `.venv/bin/clew --help` straight after, and always pass `-m "not hardware"`.
+A reviewer once ran a bare `pytest` and fired two real captures with an `afplay` chime.
 
 Mock-everything suites cannot see a binary that stopped working; BUG4 shipped 33.5s of silence
 past a green suite. `tests/test_real_capture_e2e.py` drives the shipped binary

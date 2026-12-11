@@ -256,6 +256,18 @@ Run it, then **Read the PNG**:
 bash scripts/ui-evidence/render.sh /tmp/ui-render    # library-light.png + library-dark.png
 ```
 
+**UPDATE 2026-11-26 (Prise redesign).** The render now builds an INVENTED library by default
+(`swift/Tests/OwnscribeMenuBarTests/InventedLibrary.swift`); `OWNSCRIBE_RENDER_FIXTURE=real`
+copies `~/clew` instead (real content: never paste it into reports). The newest meeting is
+auto-selected (`LibrarySelection.resolve`), so the detail column, header, id chip and envelope
+DO render now; older notes saying "no meeting is selected" are stale. It writes about 46 PNGs:
+library idle, recording and the mute states, inspector open, narrow, twin, banner, empty,
+detail pieces, inspector panel with and without summary, every popover state, menu-bar
+glyphs, each in light and dark. Two new blind spots: the sidebar column paints blank (system
+sidebar material), and in the recording scenarios the list rows lack duration and voices,
+because `MeetingFactsLoader` is async and the snapshot is taken before it returns. Neither is
+an app defect until reproduced in the live window.
+
 Two fixture traps that made the first renders lie, both worth knowing before trusting a new one:
 `AppState.outputDir` resolves to **`homeDir/clew`**, so copying meetings into `homeDir`
 itself yields an empty library with `0` badges; and injecting `pipelineRunnerFactory = { nil }`
@@ -287,7 +299,7 @@ while the title is not.
 **UPDATE 2026-08-03 — two evidence facts from the enrollment verification.** (1) `capture.sh`
 can fail the PNG ("could not create image from window") while still dumping a full `axtree.txt`
 (173 lines that day) — and for a claim like "are these NAMES displayed", the AX tree is the
-STRONGER evidence: `AXStaticText ="Yanis"` at real coordinates in the live app beats pixels
+STRONGER evidence: `AXStaticText ="<name>"` at real coordinates in the live app beats pixels
 needing interpretation. Don't treat a failed screenshot as a failed verification before reading
 the tree. (2) The off-screen render harness CANNOT verify anything that lives in the real
 machine state outside the copied library — it isolates `homeDir` by design, so it never sees
@@ -295,7 +307,7 @@ machine state outside the copied library — it isolates `homeDir` by design, so
 there regardless of what is enrolled. Live-app AX is the only channel for that class of claim.
 Add it to the CANNOT-VERIFY list alongside glass/materials.
 
-**Owner verdict 2026-08-06:** global approval by Yanis (app in daily use; recorded via
+**Owner verdict 2026-08-06:** global approval by the author (app in daily use; recorded via
 project decision log). Renderer pre-verdicts above stand; no per-item formal pass was
 performed.
 
@@ -303,31 +315,31 @@ performed.
 `/tmp/ui-render/library-light.png` and `library-dark.png`.** These are pre-verdicts on the
 observables the renderer CAN see (layout, spacing, type hierarchy, text content, light/dark).
 They are not the design verdict: no item below is globally VERIFIED, the final call on every
-item is Yanis's, in the live app. Blind spots that apply to this whole block: glass and
+item is the author's, in the live app. Blind spots that apply to this whole block: glass and
 materials render byte-identically to no glass, the selected sidebar row paints an opaque
 black pill over its own label (seen again in both PNGs, known artifact, not a defect), and
 real translucency, vibrancy and selection styling are invisible off-screen.
 
-- Item 1 (one deliberate design): `Design status: UNVERIFIED`, whole-window judgment, needs Yanis.
+- Item 1 (one deliberate design): `Design status: UNVERIFIED`, whole-window judgment, needs the author.
 - Item 2 (transcript legibility): observables pass in both PNGs, timestamp gutter, speaker
   avatar and utterance text render without truncation or overlap, avatar does not compete
-  with the text at render size. Legibility itself: `Design status: UNVERIFIED`, needs Yanis.
+  with the text at render size. Legibility itself: `Design status: UNVERIFIED`, needs the author.
 - Item 3 (type scale): hierarchy reads coherent in both PNGs (detail title > section
   headers in small caps > body > badge captions), no arbitrary-size outlier observed. Exact
-  pt values not measurable from pixels: final read needs Yanis.
+  pt values not measurable from pixels: final read needs the author.
 - Item 4 (glass rails): `Design status: UNVERIFIED`, glass is in the renderer's cannot-verify
-  list, needs Yanis at the screen.
+  list, needs the author at the screen.
 - Item 5 (density and spacing vs mockup): observables pass, list rows carry the mockup's
   title/meta/summary structure with badges, compact density comparable to the mockup, no
   spacing anomaly in either theme.
 - Item 6 (speaker avatars distinguishable): `Design status: UNVERIFIED` in this render, the
   selected fixture meeting has a single Unknown voice so no two-avatar comparison exists in
-  the PNGs. Needs a multi-speaker meeting selected, or Yanis in the live app.
+  the PNGs. Needs a multi-speaker meeting selected, or the author in the live app.
 - Item 7 (envelope strip): observables pass, the strip renders with real amplitude variation
-  in both themes. Informative-vs-decoration: needs Yanis.
+  in both themes. Informative-vs-decoration: needs the author.
 - Item 8 (inspector states): partial pass, `(aucune correspondance)` renders on both key
   points and reads as data, not breakage, in both themes. `(pas encore vérifié)` is not
-  exercised by this fixture. Whether the wording reads neutral: needs Yanis.
+  exercised by this fixture. Whether the wording reads neutral: needs the author.
 - Item 9 (anchor chip click): `Design status: UNVERIFIED`, interaction, off-screen renderer
   cannot click, needs the live app.
 - Item 10 (settings pane): `Design status: UNVERIFIED`, the renderer draws the library

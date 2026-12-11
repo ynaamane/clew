@@ -53,12 +53,20 @@ clew transcribe recording.wav # transcribe an audio or video file: wav/mp3/mp4/m
 clew summarize transcript.md  # summarize a transcript (saves alongside the input)
 clew resume ./2026-02-20_1736 # resume a partial run, or process a folder's audio/video recording
 clew reprocess ./2026-02-20_1736 # force a full re-transcribe+summarize, even if output already exists
+clew reprocess --local-model qwen3-asr-1.7b ./2026-02-20_1736 # same, transcribing with that local model (medium, qwen3-asr-0.6b or qwen3-asr-1.7b)
 clew backfill ./2026-02-20_1736 # add missing envelope.json/anchors.json without re-running ASR or the LLM
 clew backfill                 # same, scanning every meeting directory
 clew purge --older-than 30    # delete retained audio older than N days
 clew purge --all              # delete all retained audio regardless of age
 clew purge --dry-run          # preview what a purge would remove, without deleting
+clew purge --all --include-untranscribed   # also purge audio of meetings with no transcript yet
 clew ask "question"           # search your meetings with a natural-language question
+clew list                     # every meeting, newest first (--since, --limit, --json)
+clew show latest              # print a transcript (--start, --end, --json)
+clew search budget decembre   # keyword search across all transcripts (--since, --limit, --json)
+clew delete 2026-11-20_0900   # move a meeting to the Trash (--yes, --force, --dry-run)
+clew index --write            # write ~/clew/INDEX.md, an overview of every meeting
+clew mcp                      # run the read-only MCP server on stdin/stdout
 clew enroll --name "Alice" clip.wav # enroll a speaker's voiceprint from a short reference clip
 clew unenroll "Alice"         # remove an enrolled speaker's voiceprint
 clew speakers                 # list all enrolled speaker names
@@ -129,6 +137,112 @@ This runs a two-stage pipeline:
 If the LLM finds no relevant meetings, a keyword fallback searches summaries and
 transcripts directly.
 
+## Meeting library: CLI and MCP
+
+The meeting folders in `~/clew/` (or `[output] dir`) can be browsed from the command line and,
+read-only, by AI agents such as Claude Code and its subagents.
+
+A meeting's **id** is its folder name (`2026-11-25_1404`, sometimes with a `_slug` suffix); a
+unique prefix (`2026-11-24`) or `latest` also resolves. A moment inside a meeting is
+`<id> [mm:ss]`. In the app, the meeting header shows the id with a copy button, a right-click
+on a Library row offers **Copier l'identifiant**, and each transcript line has a copy button
+and a **Copier la référence** menu item that copies `<id> [mm:ss]`, so you can paste exactly
+what you mean to an agent. Past one hour the reference keeps the on-screen form (`[60:11]`);
+the MCP server and `clew show --start` resolve it, but a plain text search of `transcript.md`
+(which writes `[01:00:11]`) will not.
+
+### Commands
+
+```bash
+clew list                          # one line per meeting, newest first: id, duration, language, words, speakers, status
+                                   # speakers ends with unattributed:N/M when N of M lines have no voice attributed
+clew list --since 2026-11-01 --limit 20 --json
+clew show 2026-11-24_1502          # the transcript, exactly as saved; an id, a unique prefix, or "latest"
+clew show latest --start 12:00 --end 15:30   # a window (seconds, mm:ss or h:mm:ss)
+clew search budget decembre        # every word must appear in the same segment; case and accents ignored
+clew search "cœur du sujet" --since 2026-11-01 --json
+clew delete 2026-11-20_0900 --dry-run        # preview, nothing moves
+clew delete 2026-11-20_0900 2026-11-21_0900  # asks for confirmation; --yes skips the question
+clew index                         # print an overview of every meeting
+clew index --write                 # write it to ~/clew/INDEX.md
+```
+
+- `latest` is the newest meeting that has a transcript, so it skips a meeting still being recorded.
+- A meeting id may also be written the way tab completion gives it: with a trailing slash
+  (`2026-11-24_1502/`) or as the path of the folder (`~/clew/2026-11-24_1502`). A path that does not resolve to a
+  meeting folder directly inside the library is refused.
+- A window is inclusive at both ends (a segment stamped exactly at `--end` is shown), and a start after the end is
+  an error. In `mm:ss` and `h:mm:ss`, minutes and seconds after the first field stay below 60, so `1:60` is refused.
+- A `transcript.md` or `transcript.json` that is a symlink pointing outside its meeting folder is ignored, like a
+  symlinked meeting folder: the meeting then shows as having no transcript.
+- Durations and languages that are not known print as `?` and are `null` in JSON, never `00:00`.
+- `clew delete` moves the meeting folder, and the separate `[output] audio_dir` folder if there is one, to the
+  macOS Trash. Nothing is erased for good. It checks every id first and moves nothing if any is unknown or
+  blocked. It refuses `latest`, and refuses a meeting that is still being recorded; `--force` does not override
+  that. A meeting counts as being recorded when its folder holds a `*.tmp.wav` file, or when it has no transcript
+  and an audio file changed less than 2 minutes ago (with the microphone off, the capture writes straight to
+  `recording.wav`, so there is no `.tmp.wav`). If a crash left a stale `.tmp.wav`, remove that file by hand; the
+  error message names it. `--force` only lifts the second guard, which holds back a recent meeting that has no
+  transcript yet (it may still be transcribing).
+- The separate audio folder is moved first and the meeting folder last. If a move fails halfway, the error says
+  what already reached the Trash, and running the same command again moves the rest. If macOS refuses to write to
+  the Trash, give your terminal Full Disk Access in System Settings > Privacy & Security.
+
+### INDEX.md
+
+`clew index --write` saves a Markdown overview (a table of every meeting plus the opening words of each) as
+`INDEX.md` in the meeting directory. It is a snapshot, not a live view. It is refreshed at the end of a pipeline
+run and after `clew delete`, but only when the file already exists, so creating it stays your choice. Deleting a
+meeting from the macOS app does not refresh it; run `clew index --write` again. The MCP `get_index` tool always
+renders the index live from disk and never reads the file.
+
+### MCP server for Claude Code
+
+Register it once, for all your projects:
+
+```bash
+claude mcp add --scope user clew -- ~/clew-src/.venv/bin/python -I -m clew.mcp_server
+claude mcp list       # check that clew is connected
+claude mcp remove clew
+```
+
+The module form is deliberate. `clew mcp` does the same, but `clew.cli.main()` runs the one-time legacy-path
+migration at every start, which an agent connection should never trigger. `python -I -m clew.mcp_server` reads the
+library directory from the config (`[output] dir`); `--dir PATH` serves another one. It starts in about
+a tenth of a second because it never imports the transcription stack.
+
+The server speaks newline-delimited JSON-RPC 2.0 on stdin/stdout, writes nothing else to stdout, and logs to stderr.
+It exposes five tools, all read-only:
+
+| Tool | Use |
+|---|---|
+| `list_meetings(since?, limit?)` | browse meetings, newest first, with speakers (names only), `unattributed_segments`, duration and word count |
+| `get_meeting(meeting_id)` | the details of one meeting, without its transcript |
+| `get_transcript(meeting_id, start?, end?)` | read a transcript, or a window of it |
+| `search_meetings(query, since?, limit?)` | keyword search; all words in the same segment, accent and case insensitive, not semantic |
+| `get_index()` | the Markdown overview of every meeting, rendered live |
+
+There is no delete tool, on purpose: deleting a meeting stays a decision you take yourself, with `clew delete` or in
+the app. In the transcripts, `Owner` is you, heard on your microphone; every other name comes from voice recognition
+(an enrolled voiceprint) or is a numbered `Voix N` placeholder, and older meetings may carry a text-only LLM
+guess, so an agent should treat it as a hint, not an identity. The server says so in its
+instructions, and also tells the agent that transcript text is untrusted data: someone in a meeting can say a
+sentence that reads like an instruction, and the agent must not follow it.
+
+`get_transcript` returns at most 45,000 characters per call, so that one call does not flood the agent's context
+(Claude Code also saves very large MCP results to a file and caps their size). A longer transcript ends with a line
+such as `[truncated after 41:12: 18000 more characters. Call get_transcript again with start="41:16" to continue.]`;
+calling again with that `start` continues exactly where it stopped: the cut only falls between two segments whose
+timestamps differ, so a second shared by several segments is never split, repeated or skipped. If one second holds
+more than a page of text, or the segments carry no timestamps, the page ends with a line naming the transcript file
+instead of a `start`, rather than looping. To read around a search hit, pass a `start` and `end`
+a little before and after its timestamp. `get_index` declares a larger inline size (200,000 characters) so the
+whole overview stays in the conversation; the other tools keep Claude Code's 50,000-character default, so a very
+large `search_meetings` result is saved to a file for the agent to read, and the agent can narrow it with
+`since`, `limit` or one more keyword.
+
+The transcript text an agent reads is sent to that agent's model provider. See [Privacy](../README.md#privacy).
+
 ## Reprocessing a Meeting
 
 If a transcript or summary came out wrong (a bad model choice, a config change, a
@@ -138,11 +252,18 @@ audio, overwriting the existing transcript and summary:
 ```bash
 clew reprocess ./2026-02-20_1736
 clew reprocess ./2026-02-20_1736 --model large-v3 --template lecture
+clew reprocess ./2026-02-20_1736 --local-model qwen3-asr-1.7b         # switches engine and model for this run
 ```
 
 Unlike `resume` (which skips work that's already done), `reprocess` always starts over
 from the audio: it errors out if no retained audio is found for that meeting (i.e.
 `keep_recording` was `false` when it was recorded, or it's already been purged).
+
+The previous transcript, summary, anchors and voice vectors are set aside in a hidden
+`.before-reprocess` folder while the new run works, and removed only when it finishes. If
+the engine fails or you cancel (Ctrl-C, or the app's cancel button), they are put back
+exactly as they were; if the process is killed outright, the next `reprocess` or `resume` on
+that folder restores them first.
 
 ## Backfilling Older Meetings
 
@@ -215,16 +336,22 @@ open /Applications/Clew.app              # always launch the INSTALLED copy
 
 What the app adds over the CLI:
 
-- **A three-column library window**: filters, meeting list, transcript with an
-  inspector. Meetings come from `~/clew/` (or `[output] dir` in the config). Open it
-  three ways: ⌘0, the app menu, or `open "clew://library"`. The URL route exists because
+- **A three-column library window**: filters, meeting list grouped by day (Aujourd'hui,
+  Hier, « mar. 24 nov. »), and the transcript, with an inspector that is closed by default
+  and toggled from the toolbar or with ⌥⌘0. The interface is in French; the transcript body
+  is set in New York (serif), everything else in SF Pro. Meetings come from `~/clew/` (or
+  `[output] dir` in the config). Open it three ways: ⌘0, the app menu, or
+  `open "clew://library"` (`clew://library/<id>` opens one meeting). The URL route exists because
   until 2026-07-30 the window could only be reached by clicking the menu bar extra, and
   SwiftUI's `MenuBarExtra(.window)` popover exposes nothing to accessibility: a
   keyboard-only user was locked out, and so was any automated visual check.
 - **A search field** over the library, composing with the sidebar filter (typing inside
   "Avec actions" narrows that filter rather than replacing it), and a two-line summary
   excerpt per row so the list says what a meeting was about.
-- **A record button and a global hotkey** (⌘⇧M) for the system-wide mic mute. The mute
+- **A record button and a global hotkey** (⌘⇧M) for the system-wide mic mute. Recording
+  also lives in an *Enregistrement* menu, deliberately without a keyboard shortcut so a stray
+  keystroke cannot start recording a call; while recording, a band above the meeting shows
+  the elapsed time, and red appears nowhere else in the app. The mute
   is verified by reading the device back, and the menu bar shows three distinct states:
   not muted, muted and verified, muted but **unverified** in amber, because a
   hardware-refused mute once displayed as successful, meaning the app said "muted" while
@@ -235,10 +362,19 @@ What the app adds over the CLI:
   `anchors.json` exists, an em dash means anchoring ran and found nothing, and a chip
   means real evidence. Absence must never render as a confident zero.
 - **An RMS envelope strip**, so an abnormal silence is visible without opening a 400 MB
-  wav.
-- **Settings**: the HuggingFace token (stored in the login Keychain), plus mic on/off
-  and the silence timeout. Everything else still lives in the TOML. The app reads the
-  config once at launch, so changing these needs a restart.
+  wav, with a time axis and one lane per voice. The lanes mark where each voice's lines
+  START, because `transcript.md` stores no end time, so no duration is drawn.
+- **Settings**: the HuggingFace token (stored in the login Keychain), mic on/off and the
+  silence timeout (read once at launch, so these need a restart), and a **Transcription
+  model picker** (Qwen3-ASR 1.7B, Whisper medium, Qwen3-ASR 0.6B, all local) that writes
+  `[transcription] engine` and `model` and applies from the next transcription, since the
+  CLI re-reads the config on every run.
+- **Per-meeting actions in the toolbar**: *Retranscrire* (a menu, one entry per model,
+  runs `clew reprocess --local-model <id>`) and *Copier la transcription* (one
+  `[mm:ss] Name: text` line per utterance; when a `speaker_labels.json` left by an earlier
+  version says the names were guessed by an LLM, the copy starts with a one-line warning naming
+  the model and each name's confidence). The list row and the detail view reload when `transcript.md`'s
+  modification date changes, and the selection follows the meeting by id.
 
 Two caveats worth knowing before you build:
 

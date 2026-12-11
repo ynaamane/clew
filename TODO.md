@@ -1,5 +1,168 @@
 # TODO — meeting-scribe
 
+## 27 novembre — bibliothèque, suppression et textes de l'app (groupe swift-app)
+
+- [x] « N voix » : une réunion dont la piste système n'a jamais été séparée (un « Inconnu » dans le transcript) n'affiche plus aucun nombre, ni dans la ligne de la liste, ni dans l'en-tête (`TranscriptDocument.voiceCount` est `Int?`). Mesuré en lecture seule sur les 58 transcripts de `~/clew` avec les vraies sources compilées : 30 réunions « Moi + Inconnu » (affichées « 2 voix » avant) n'affichent plus de nombre ; « Moi » seul reste « 1 voix » ; les groupes `Intervenant X` d'anciens transcripts restent comptés (ce sont des groupes distincts de la diarisation d'alors).
+- [x] Fenêtre Réglages en français (vouvoiement/infinitif, apostrophes `’`), plus de `String(describing: error)` : `FailureWording.Context.settingsSave`. Les trois fichiers hors garde (`SettingsView`, `BannerState`, `MeetingTrash`) sont dans les deux gardes de copie, avec les motifs anglais et le tutoiement en plus.
+- [x] Barre d'outils de la Bibliothèque : plus d'étape brute (`transcribing`) quand le détail est effacé par la mise à jour suivante.
+- [x] « Enrôler… » : la ligne inerte était déjà retirée (tranche 2). Le filtre `.speaker` reste, volontairement : `LibrarySidebarTests` le garde comme point d'accroche d'un futur filtre par personne.
+- [x] Dossier `_2` (même minute) : titré par l'heure comme un dossier sans nom, jamais « 2 » ; `_2_nom` donne « Nom ».
+- [x] Liste vide à cause d'une recherche ou d'un filtre : « Aucun résultat » / « Aucune réunion dans ce filtre » dans la liste, message adapté dans la colonne de détail, et la sélection suit ce que la liste montre (avant, un filtre vide faisait sélectionner la réunion la plus récente, absente de la liste).
+- [x] Le store ne liste plus un dossier hors format de réunion (`INDEX-notes`, `scribe_selftest_*`) ni un dossier vide ou ne contenant que des fichiers cachés.
+- [x] Suppression : un `*.tmp.wav` orphelin (plantage, arrêt brutal) ne verrouille plus la réunion à vie. Un fichier temporaire ou un audio sans transcription modifié depuis moins de 2 minutes (même fenêtre que `clew delete`) refuse la suppression, avec une phrase de sortie ; au-delà, la réunion part à la Corbeille. Un âge illisible ou daté du futur compte comme récent. L'enregistrement que l'app fait elle-même reste refusé quel que soit l'âge.
+- [ ] Écart assumé avec `clew delete` : la garde « sans transcription et modifié depuis moins de 2 heures » (`_busy_reason`) n'est pas portée. L'app connaît ses propres traitements (`busyDirectories`) et la garde de 2 h empêcherait de supprimer une réunion dont la transcription vient d'échouer. `clew delete --force` ne retire toujours pas un `*.tmp.wav` orphelin (`library.py`, `_in_progress_reason` ignore `force`) : le message dit de le supprimer à la main.
+- [x] Une transcription qui échoue après avoir écrit son transcript rafraîchit la Bibliothèque (avant, seul le succès le faisait). Les phases se chevauchant (deux traitements, un enregistrement pendant un traitement) sont déjà réglées par `pipelineSettlement` (groupe recording-mute) ; relues et mutées ici.
+- [ ] Reste, non regardé dans une vraie fenêtre : l'état vide de la liste (`ContentUnavailableView` en `overlay` d'une `List`), le libellé de la barre d'outils pendant un traitement, la fenêtre Réglages en français (largeur 380 pt : les nouveaux libellés sont plus longs).
+- [ ] Un échec de démarrage d'enregistrement pendant qu'un traitement tourne écrase la phase `.processing` par `.failed` : « Annuler » disparaît jusqu'à la fin du traitement. Volontaire pour l'instant (l'erreur de démarrage doit être vue).
+- [ ] La recherche ne porte que sur le titre et la date, pas sur le contenu des transcriptions.
+
+## 27 novembre — enregistrement, micro et sortie de l'app (groupe recording-mute)
+
+- [x] Quitter après un « Réactiver » refusé ne laisse plus le micro coupé. `appOwnsMute` (l'app a-t-elle coupé le matériel ?) est suivi à part de l'indicateur (`MuteOwnership`). Une coupure acceptée par l'appareil mais non relisible est restaurée à la sortie. Un « Réactiver » refusé reste affiché « Coupure non confirmée » et le geste suivant réessaie l'unmute au lieu de demander un mute. « Quitter Clew » relit le matériel, réessaie 3 fois et affiche une alerte en français si le micro reste coupé (avant : une ligne anglaise sur stderr).
+- [x] L'état de coupure est relu au matériel à chaque bascule, au démarrage d'un enregistrement et à l'ouverture de la pastille. Une coupure non confirmée est reportée sur le micro du nouvel enregistrement.
+- [x] Démarrage raté : le micro déjà lancé, la capture système (tap + agrégat), les fichiers `.tmp.wav`, l'éventuel `recording.wav` partiel et le dossier de réunion vide sont retirés (`RecordingController.abandonFailedStart`, `AppState`). Avant, un refus de permission laissait un dossier fantôme dans la bibliothèque (tout dossier du répertoire de sortie est une réunion). `MicCapture` crée son `AVAudioEngine` au démarrage réel seulement : construire un `MicCapture` ne prend plus le périphérique d'entrée, d'où les tests sans matériel (`HardwareFreeMic`). `MicCapture.stop()` garde l'ordre d'origine : tap retiré, moteur arrêté, puis fichier relâché.
+- [x] Double activation d'« Enregistrer » : une seule capture (`isStarting` dans `RecordingController`, `isStartingRecording` dans `AppState`).
+- [x] Une transcription qui finit ou échoue pendant un autre enregistrement rafraîchit la bibliothèque ; l'échec est retenu puis montré quand le travail est fini (`AppState.pipelineSettlement`). « Annuler » atteint tous les processus en cours (`inFlightRunners`), même après un `refreshCliAvailability()`.
+- [x] Quitter l'app pendant un enregistrement (bouton, Cmd+Q, SIGTERM, SIGINT) arrête et fusionne les pistes avant de partir (`finalizeRecordingOnQuit`). Avant, un WAV jamais relâché gardait un en-tête à 0 trame et toute la réunion était perdue. Une transcription lancée par l'app survit à l'app : `JsonProgress` ignore un stderr fermé (et redirige le descripteur vers `/dev/null`), et le stdout du processus fils va à `/dev/null` (personne ne le lisait : tube plein à 64 Ko, puis `BrokenPipeError` au premier `click.echo` après l'écriture du transcript, donc ni résumé ni titre). `swift/build-app.sh` refuse de tuer l'app installée tant qu'un `*.tmp.wav` existe ou qu'une commande `clew` tourne (`scripts/live-work-guard.sh`, `FORCE_QUIT=1` pour passer outre).
+- [ ] Récupération au lancement des `*.tmp.wav` orphelins (SIGKILL, plantage, coupure de courant) : non faite. L'audio est sur le disque mais l'en-tête WAV annonce 0 trame (mesuré : 1 924 096 octets pour 5 s, `afinfo` 0 s, `AVAudioFile.length == 0`). Piste : réparer l'en-tête sur une copie (parcourir les chunks jusqu'à `data`, longueur = taille du fichier moins le décalage), déduire le décalage entre pistes des dates de création des deux fichiers, fusionner vers `recording.wav`, jamais en place.
+- [ ] Pas d'écouteur CoreAudio sur `kAudioDevicePropertyMute` ni sur l'entrée par défaut : l'indicateur peut rester faux tant que l'utilisateur ne fait rien. Le test `testAMuteLiftedBehindTheAppsBackUpdatesTheIndicatorWithoutAnyUserAction` est ignoré, avec sa raison (rien ne prouve un écouteur sans matériel).
+- [ ] Sorties par Cmd+Q et par signal : si le micro reste coupé, seuls `[MUTE_NOT_RESTORED]` sur stderr et un `fault` OSLog le disent (une alerte modale bloquerait la fermeture de session et le `pkill` de `build-app.sh`). Seul le bouton « Quitter Clew » affiche l'alerte.
+- [ ] Non vérifié dans la vraie app, rien n'ayant été installé : la pastille se rafraîchit-elle à chaque ouverture (`.task` d'un `MenuBarExtra`), `CoreAudioTapCapture.stop()` après un `start()` interrompu (lu et jugé idempotent sur le tap, l'agrégat et l'IOProc, jamais exécuté), l'alerte « Le micro reste coupé » dans la vraie fenêtre.
+
+## 27 novembre — voix sans modèle, tranche 2 (« L0 »)
+
+- [x] Voix sans nom stables : `Voix 1..N` par réunion, dans l'ordre de première prise de parole (`matching.resolve_clusters`), jamais `Unknown-N`. Trois bandes autour du seuil 0,65 (marge 0,05) : nommée à partir de 0,70 ; entre 0,60 et 0,70, « Ressemble à X · à confirmer » (candidat enregistré, jamais écrit dans le transcript) ; en dessous, inconnue. Pas de registre entre réunions (décision D7).
+- [x] `speaker_embeddings.json` en version 2 (`identities` par groupe : libellé, statut, nom, score, candidat) ; les fichiers v1 restent lisibles. `enroll-cluster` accepte `Voix N` ou l'id brut `SPEAKER_NN` (il échouait dès qu'un groupe était renommé). Nouvelle commande `clew name-voice <dossier> --label "Voix 2" --name ...` : enrôle le vecteur déjà stocké, réécrit seulement les en-têtes de ce libellé, refuse Owner, Moi, Inconnu et Voix N.
+- [x] App : `SpeakerKind` (Moi, Inconnu, Voix N, ancien `Unknown-N` affiché « Voix N » non nommable, nom). L'inspecteur liste les voix avec légende et bouton « Nommer… » ; réglage « Reconnaissance des voix » (interrupteur `[diarization] enabled`, état du modèle, jeton) ; « Enrôler… » retiré de la barre latérale ; « N voix » ne compte plus Inconnu.
+- [x] Écho des haut-parleurs dans le micro : une ligne du micro d'au moins 4 mots, couverte à 70 % par ce que la piste système dit à ±6 s, avec la piste système au moins 1,5 fois plus forte, sort du transcript et va dans `mic_bleed.json` (jamais perdue). L'inspecteur dit combien. Premières vraies réunions du 27/11 : 59 lignes écartées (498 s, sur 12:18) et 203 lignes (775 s, sur 16:28), rapport d'énergie système/micro entre 2,0 et 4,4. **Pas réécouté** : à vérifier à l'oreille que ce sont bien des voix distantes et pas celle de l'utilisateur ; les seuils (0,7 / 1,5 / 6 s) viennent de comptages agrégés, sans vérité terrain.
+- [x] `transcription_engine.json` : `voices.status` (`off`, `no_token`, `model_missing`, `ok`) et `mic_only` (piste système active sur moins de 5 % des fenêtres de 0,5 s). L'inspecteur dit pourquoi les voix ne sont pas distinguées au lieu d'un « Inconnu » muet. Piste illisible = pas de drapeau, jamais « silencieuse ».
+- [ ] **Attend un modèle : rien n'est installé** (ni pyannote ni embeddings ; `[diarization] enabled = false`, pas de jeton ; huggingface.co est redirigé par le proxy d'entreprise). L'utilisateur lance une fois `HF_TOKEN=hf_... bash scripts/setup-voice-models.sh` hors passerelle, puis active « Distinguer les voix » dans Réglages. Non mesuré, tant que le modèle n'est pas là : le seuil 0,65 (calibré sur N=1), la marge 0,05, la durée de diarisation CPU sur 60 min, et le chargement du snapshot par chemin local (`model_name=<snapshot>`) avec la vraie bibliothèque. Aucune exécution pyannote réelle n'a jamais eu lieu dans ce dépôt. Le script ne fige pas de révision : à figer après le premier téléchargement.
+- [ ] Après installation : rétro-remplissage des anciennes réunions (commande lancée par l'app sur l'audio conservé, jamais depuis le terminal), diarisation de la piste micro pour les réunions en salle (aujourd'hui tout ce que le micro entend reste « Moi »), test réel gaté (`say -v`, deux voix).
+- [ ] D8 non fait : le défaut du dataclass reste `whisperx`. `TranscriptionConfig.model` (`large-v3`) est partagé avec WhisperX : passer le moteur par défaut à `qwen_mlx` donnerait `qwen3-asr-1.7b` comme modèle Whisper à un `config.toml` qui dit `engine = "whisperx"` sans `model`, et un clone neuf n'a pas le venv Qwen. Seuls 4 tests rougissent, ce qui ne voit pas ce risque. Piste : modèle par défaut relatif au moteur.
+- [ ] Un meeting dont la piste système est silencieuse (59 min tout en « Owner » le 25/11) est signalé « Micro seul », jamais ré-étiqueté : une dictée seule est légitimement toute en « Moi ».
+- [ ] Non regardé dans la vraie fenêtre : le rendu hors écran de l'inspecteur (voix avec légende, bouton « Nommer… », notes) a été lu, pas l'app installée. Nit lu dans ce rendu : « · à confirmer » passe seul à la ligne dans l'inspecteur étroit.
+- [ ] Non fait : supprimer à la main les trois fichiers de PID `51909`, `51971`, `52024` à la racine du dépôt (non ignorés par Git ; la suppression a été refusée à l'agent).
+- [x] Publication (D5) : originaux archivés dans `private/` (exclu de Git par `.git/info/exclude`) ; HANDOFF, TODO, LESSONS_LEARNED, NOTES, PUBLICATION_CHECKLIST et APP_TEST anonymisés (rôles au lieu de prénoms, moteur cloud d'entreprise « retiré », chemins en `~`) ; prénoms de collègues retirés des tests. Garde-fou permanent : `bash scripts/publication-gate.sh` (étape de `check.sh`, `tests/test_publication_gate.py`, 29 mutants tués) ; les termes employeur vivent dans `private/publication-gate-patterns.txt` (hors Git), les prénoms viennent de la bibliothèque `~/clew`.
+
+## 26 novembre — moteur cloud et attribution des noms par LLM retirés (tranche 1)
+
+- [x] Moteur cloud retiré de l'app et du dépôt : transcriber, worker, secours automatique, config, option `reprocess`, réglages Swift, docs. Un ancien `config.toml` se charge : un moteur inconnu devient `qwen_mlx` / `qwen3-asr-1.7b`, avec une ligne d'avertissement sur stderr.
+- [x] Passe LLM d'attribution des noms retirée (`label-speakers`, `[speaker_labeling]`, bouton « Attribuer les voix »). Les anciens `speaker_labels.json` restent lisibles : drapeau `names_attributed_by_llm` côté bibliothèque et MCP, avertissement à la copie.
+- [ ] Les sections d'octobre plus bas décrivent ces moteurs retirés : les épurer ou les sortir de Git avant de pousser (décision D5 de la lead).
+- [ ] Hors dépôt, à retirer à la main par l'utilisateur : le venv et le fichier d'identifiants du moteur retiré, le bundle CA dans `~/.config/clew/`, deux sections orphelines du `config.toml`.
+- [ ] Le bouton « Attribuer les voix » a disparu sans remplaçant : la reconnaissance des voix par l'audio (tranche 2) le remplace.
+
+## 26 novembre — refonte Prise
+
+- [x] Audit `unslop` + HIG, 3 variantes rendues, choix utilisateur : Prise (transcript en New York).
+- [x] Implémentation en 4 tranches, équipe en boucle convergée au tour 2, installée le 26/11 vers 16:55.
+- [ ] **Regarder la vraie fenêtre** (écran verrouillé à l'installation, seul le rendu hors écran a été lu), en clair et en sombre.
+- [ ] À vérifier dans l'app, invisible hors écran :
+  - ouverture à froid de `clew://library/<id>` ;
+  - le menu « Enregistrement » et les commandes du menu Édition ;
+  - clic sur une ligne récente du popover contre clic sur sa puce d'id ;
+  - contraste de la ligne sélectionnée en sombre et avec « Augmenter le contraste » (blanc sur #A855F7 = 3,96:1, sous 4,5:1 si la sélection prend la teinte de l'app) ;
+  - `.glassProminent` au repos (libellé lisible ?) ;
+  - teinte rouge possible de la corbeille `role: .destructive` au repos (rouge réservé à l'enregistrement).
+- [ ] Le cadre de fenêtre enregistré l'emporte sur 1280×800 : réinitialiser ou accepter.
+- [ ] Mute : quand la coupure système n'est pas confirmée et qu'un nouvel enregistrement démarre, le micro neuf n'est pas coupé localement. Réappliquer la coupure locale au démarrage (chemin de mute : test matériel gaté obligatoire).
+- [ ] Confirmer les noms français des panneaux Réglages Système cités dans les messages (Confidentialité et sécurité › Enregistrement de l'écran et de l'audio système, › Microphone).
+- [x] Un enregistrement qui ne démarre pas laissait un dossier vide, affiché comme une ligne titrée par son heure : le dossier est retiré à l'échec (groupe recording-mute) et le store n'affiche plus un dossier vide ni un dossier hors format `AAAA-MM-JJ_HHMM` (groupe swift-app, 2026-11-27).
+- [ ] Les pistes par voix ne montrent que des débuts de ligne : `transcript.md` n'a pas d'heure de fin. Il faudrait que le writer Python l'écrive pour dessiner de vraies durées.
+- [ ] Câblage non gardé par un test : action du clic sur la puce, ligne Moteur, appel de `drawLanes` et du marqueur (`MeetingDetailView`) ; Retranscrire de la barre d'outils, bande d'enregistrement, garde des bannières, tags de sélection, filtre et recherche (`LibraryWindow`).
+- [ ] Trous de tests de formulation : pluriel du pli à 2 non lu, phrase `MuteWording.unconfirmedUnmute` non pinée en entier.
+- [x] Textes hors règle : tutoiement, « transcript » et apostrophes ASCII dans `MeetingTrash.swift` et `BannerState.swift` réécrits ; `MeetingTrash.swift`, `BannerState.swift` et `SettingsView.swift` sont dans les deux listes des gardes de copie (2026-11-27).
+- [x] L'élément de traitement de la barre d'outils affichait l'étape brute anglaise : `ProcessingRowText.toolbarLabel(step:detail:)` (2026-11-27). Non regardé dans une vraie fenêtre : macOS affiche peut-être seulement l'icône (le libellé sert alors à VoiceOver et à l'infobulle).
+- [ ] Initiales des pistes en collision (« M » pour Moi et un autre M). Les voix sans nom affichent maintenant leur numéro (« 1 », « 2 ») au lieu de « 00 »/« 01 ».
+- [x] « Enrôler… » (ligne sélectionnable qui ne faisait rien) retirée de la barre latérale ; nommer une voix se fait par le bouton « Nommer… » de l’inspecteur (2026-11-26).
+- [ ] Inspecteur ouvert à 1280 : la colonne de texte tombe à ~295 pt, ~41 caractères par ligne (cible 55–70).
+- [ ] Lignes de 72 pt : un titre sur une ligne laisse un vide, et la méta n'est pas calée en bas comme dans Prise.
+- [ ] Pas de palier de surface entre la liste et la colonne de lecture (même fond, seul un filet sépare).
+- [ ] L'emplacement de 56 pt réservé à droite de chaque ligne de transcript (anti-rebond au survol) laisse la fin du texte en retrait de l'enveloppe et des bandeaux.
+- [ ] La bannière de mute ou d'erreur est plus large que la colonne de lecture et ne s'aligne pas sur le titre.
+- [ ] Colonne d'indicateur de 14 pt hors grille de 4 (Prise : 12).
+- [ ] `ReadingMeasureTests` héberge un `NSHostingView` (contraire à la règle de suite, rapide aujourd'hui car `Text` nu).
+- [ ] Rendu hors écran : barre latérale vide, et lignes sans durée ni voix dans les scénarios d'enregistrement (capture prise avant `MeetingFactsLoader`).
+
+## 26 novembre — identifiant copiable
+
+- [x] Id dans l'en-tête avec bouton copier, « Copier l'identifiant » au clic droit, « Copier la référence » `<id> [mm:ss]` par ligne.
+- [ ] Le regarder et cliquer en vrai (écran verrouillé au moment de l'installation).
+- [ ] Perf : une confirmation de copie de ligne réévalue chaque `TurnView` (≈0,19 s de blocage hors écran sur 1435 lignes, contre ≈0,10 s pour un changement de surlignage) ; garder l'état de confirmation dans `ReferenceCopyButton`.
+- [ ] `meeting.copyReference` est le même identifiant AX sur chaque ligne : le suffixer par ligne pour pouvoir viser un bouton précis.
+- [ ] `MeetingReferenceRealPasteboardTests.setUpWithError` : remplacer `XCTUnwrap` par `XCTSkip` quand le presse-papiers n'est pas lisible.
+- [ ] `RenderFixture.isolatedHome` copie les fichiers de `~/clew` (INDEX.md) comme des dossiers, d'où une fausse réunion dans le rendu.
+- [x] Le store Swift listait tout dossier de `~/clew`, même sans nom de réunion : il filtre maintenant comme Python sur `AAAA-MM-JJ_HHMM` (2026-11-27).
+
+## 25 novembre — Library complète, suppression, accès MCP/CLI
+
+- [x] Afficher toutes les réunions dans la Library (limite de 10 retirée), avec la lenteur de relecture corrigée par `MeetingFactsCache`.
+- [x] Supprimer une réunion (transcript + audios) vers la Corbeille depuis l'app et via `clew delete`.
+- [x] `clew list/show/search/index` et serveur MCP en lecture seule, enregistré en scope user et connecté.
+- [x] `~/clew/INDEX.md` écrit et rafraîchi en fin de pipeline.
+- [ ] Regarder en vrai le menu contextuel, la confirmation et l'alerte de refus (sur une réunion jetable).
+- [ ] L'app ignore une transcription lancée depuis le CLI (`clew resume`) : la supprimer pendant ce temps l'envoie à la Corbeille en cours d'écriture.
+- [ ] Un enregistrement sans micro et silencieux plus de 2 min peut passer le garde « récent » de `clew delete --force` (non mesuré).
+- [ ] Un `*.tmp.wav` laissé par un crash rend la réunion non supprimable, même avec `--force`, et elle reste affichée « recording ».
+- [ ] Trous de tests (mutants survivants) : borne d'indice de reprise `earliest_left`, racine de bibliothèque via lien symbolique (`root.resolve()`), coupe de ligne du repli `rfind`.
+- [ ] `test_sigint_ends_the_server_without_a_traceback` bloque 30 s quand pytest est lancé en tâche de fond (SIGINT hérité ignoré) : remettre `SIG_DFL` dans l'enfant.
+- [ ] Reprise de `get_transcript` : le `end` d'origine n'est pas répété dans l'indice ; un segment isolé tôt peut désactiver la pagination (message de repli inexact).
+- [x] Le compteur `PauseIO|ResumeIO` documenté se compte lui-même (`defendpointd` journalise l'argv) : filtrer avec `grep -v defendpointd`.
+- [ ] `clew ask` ignore les réunions sans `summary.md` : avec la synthèse désactivée, il n'en trouve aucune ; le brancher sur `library.search_meetings`.
+
+## 18 novembre — Qwen local indépendant d'uv
+
+- [x] Reproduire la panne (cache uv 0.13.9) et retranscrire la réunion du 18/11 09:45.
+- [x] Venv dédié aux versions figées, `[qwen_mlx] python`, script d'installation, test réel gated.
+- [ ] Canary pilote : même fragilité `uv run --with` si on le réactive.
+- [ ] Vérifier le venv Qwen au démarrage de l'enregistrement, pas seulement au warmup et à la transcription.
+- [ ] `test_anchoring.py` (markdown, json) : bloquer le téléchargement Phi-4 ; rouge derrière le proxy d'entreprise.
+- [ ] Fixtures réelles `~/clew/2026-07-27_*` absentes de ce Mac : décider (désactiver proprement ou nouvelle fixture validée) ; deux tests Swift rouges.
+- [ ] `InjectedCaptureSkipsHardwareTests.testTheGateStillFiresWhenNoFakeIsInjected` rouge : dépend de l'autorisation micro de Clew sur la machine.
+
+## 27 octobre — modèle local qualité
+
+- [x] Installer Qwen3-ASR 1.7B MLX 8 bits ; valider deux extraits FR/EN hors ligne sans modifier les réunions.
+- [x] Faire réellement parvenir le modèle sélectionné au worker et à la provenance.
+- [x] Ajouter 1.7B aux sélecteurs/CLI et le recommander ; conserver0.6B comme option rapide.
+- [x] Mettre 1.7B par défaut dans la configuration utilisateur, autres réglages et permissions préservés.
+- [x] TDD, mutations et revue indépendante.
+- [ ] Évaluer la précision0.6/1.7 sur une référence humaine de réunions.
+
+## Complément 26 octobre — préférence Qwen et mesure du dernier call
+
+- [x] Définir Qwen local comme défaut dans la configuration utilisateur, autres réglages préservés.
+- [x] Refaire le call 16:31 avec Qwen, ancien medium sauvegardé et audios inchangés.
+- [x] Mesurer : 46 min 38 s →95,026 s ; moyenne 2,038 s/min audio ; extrait seul de 60 s →6,348 s.
+- [ ] Si le secours CPU doit être optimisé : mesurer 6/12/18 threads sur ce M5 (6 Super +12 Performance), sans recopier les conclusions de l’ancien Mac.
+
+## 2026-10-26 — local et secours automatique (secours retiré le 2026-11-26) (NON COMMITÉ)
+
+- [x] Installer Whisper medium et alignements FR/EN, VAD, NLTK, FFmpeg ; accès HF normal vérifié.
+- [x] Choix local dans Réglages et Retranscrire ; override CLI qui force le moteur local.
+- [x] Secours automatique sans confirmation ; indication de progression et provenance persistante.
+- [x] Essai réel hors ligne dans /tmp ; transcription terminée malgré l’attribution des noms indisponible.
+- [x] Revue indépendante, corrections re-vérifiées et mutations.
+- [ ] Accepter les conditions HF community-1 et configurer le jeton, puis télécharger/activer/valider la diarisation (401 actuel).
+- [x] Qwen3-ASR 0.6B MLX intégré avec alignement FR/EN et sélecteurs ; deux réunions complètes transcrites localement.
+- [x] Choix mix mémorisé pour les deux réunions après détection empirique de doublons micro/système.
+- [ ] Généraliser la détection d’écho avant transcription des nouveaux enregistrements ; diarisation Qwen réelle à valider après accès HF.
+
+Voir `docs/local-transcription.md` pour le choix, les mesures et leurs limites.
+
+## 2026-10-21 — moteur cloud d'entreprise, étiquetage LLM, actions de l'app (retirés le 2026-11-26)
+
+Le moteur cloud, la passe LLM d'attribution des noms, l'option `reprocess` cloud et le secours automatique sont
+retirés (voir tranche 1 plus haut ; détail archivé dans `private/TODO.md`, hors Git). Toujours en place de cette
+session : sélecteur de modèle dans Réglages, Retranscrire, Copier le transcript (avertissement pour les anciennes
+attributions par IA), vues rechargées quand la date de modification du transcript change. Encore ouvert :
+
+- [ ] Corriger `scripts/setup-codesign-identity.sh` (il vérifie l'`openssl` du PATH, pas `$OPENSSL_BIN`) et
+      `build-app.sh` sur un `/Applications` non administrable (voir LESSONS 2026-10-21).
+- [ ] Échecs préexistants propres à cet environnement : Python 6 (ffmpeg/torchcodec, téléchargement HF, un e2e de
+      capture réelle), Swift 3 (`InjectedCaptureSkipsHardwareTests` TCC, `TrackStatusWiringTests` et
+      `AudioTracksPresenceRealSilentTests`, qui exigent les réunions fixtures du 2026-07-27).
+
 ## 2026-09-10, session atelier : BUILD NEXT #1 tranche 2, lane A (Python) livrée et revue, lane B (Swift) à suivre
 
 **Livré, commité, push tenu jusqu'au SHIP** (`0c46a44..5b6118c`, 10 commits sur `db983f8` ; chaque bloc :
@@ -51,14 +214,14 @@ du 24/08 plus vieux qu'un source Swift du 26/08, aucune édition Swift dans cett
 1022 passed / 1 skipped / 7 deselected sous check.sh, 1032 / 1 / 1 en `uv run pytest` ; Swift 518
 XCTest (9 skipped) + 48 swift-testing ; 0 cycle PauseIO/ResumeIO.
 
-**Décision Yanis (10/09, via taff-27)** : OUI, le panneau offre un champ de nom ÉDITABLE par
+**Décision de l'utilisateur (10/09)** : OUI, le panneau offre un champ de nom ÉDITABLE par
 cluster non nommé quand aucune suggestion ne passe la porte, pré-rempli quand une suggestion
-existe. Le clic « Enrôler » reste celui de Yanis, jamais d'un agent.
+existe. Le clic « Enrôler » reste celui de l'utilisateur, jamais d'un agent.
 
 **Suit (lane B, Swift)** : B1 `.enroll` cesse d'être `.all` + lecteur du JSON · B2 panneau
 d'enrôlement (champ éditable, borderline affiché tel quel, bouton « Enrôler » → `enroll-cluster`,
 « Analyser » → `suggest-enrollment --write`) · B3 section Personnes avec « N échantillons ».
-Preuve visuelle : fenêtre réelle capturée seule, verdict de goût à Yanis.
+Preuve visuelle : fenêtre réelle capturée seule, verdict de goût à l'utilisateur.
 
 **Follow-ups notés** : le seuil « voisé » du côté mic est le détecteur de zéro numérique
 (`_MIC_SEGMENT_SILENCE_THRESHOLD`, 1e-4) : juste sur le 03/08, mais un micro ouvert et silencieux
@@ -131,7 +294,7 @@ item (4) sweep threads : idem, ne vaut que si un jour MPS régresse.
 **Item de triage (2026-08-26) :**
 - **FOLLOW-UP** — re-vérifier la calibration CENTROID-vs-MAX (`scripts/voiceprint_strategy_sim.py`,
   chiffres 40,5 %/0 % sur calibration SYNTHÉTIQUE) contre les vraies empreintes une fois les 3 voix
-  ré-enrôlées par Yanis (multi-sample store livré `1c6244c`).
+  ré-enrôlées par l'utilisateur (multi-sample store livré `1c6244c`).
 
 **Nouveaux items de triage (2026-08-25) :**
 - ~~**INFO** — `clew ask` : traceback brute sur `SummarizationContextError`~~ **DONE 2026-08-26**
@@ -149,7 +312,7 @@ item (4) sweep threads : idem, ne vaut que si un jour MPS régresse.
   mix `recording.wav` qui nourrit l'ASR est déjà clampé [-1,1] ; la 2ᵉ réunion du 24/08, même code,
   est normale. Option non retenue pour l'instant : compteur d'overs par enregistrement.
 
-**Côté Yanis (inchangé du 24/08)** : regarder la fenêtre Clew.app · ré-enrôler les 3 voix (le
+**Côté utilisateur (inchangé du 24/08)** : regarder la fenêtre Clew.app · ré-enrôler les 3 voix (le
 prochain meeting profitera du MPS mais restera SPEAKER_NN sans empreintes) · billing GitHub ·
 ticket GitHub Support (`178b05d`) · épingler `clew`.
 
@@ -158,7 +321,7 @@ ticket GitHub Support (`178b05d`) · épingler `clew`.
 **Livré ce jour** (chaque fix : TDD deux directions, mutation-check mesuré, revue indépendante qui
 ré-exécute les preuves, push après verdict, validé sur le meeting réel de 68 min) :
 - `178f527` — filtre d'hallucinations Whisper scopé à une bande RMS quasi-silence (0.03) sur la piste Owner.
-- `9e2ae8b` — langue du résumé INFÉRÉE du transcript (décision Yanis : jamais forcée, pas de clé de config).
+- `9e2ae8b` — langue du résumé INFÉRÉE du transcript (décision de l'utilisateur : jamais forcée, pas de clé de config).
 - `0e839b9` — badge d'actions : les placeholders none-family (`- None mentioned.` etc.) ne comptent plus
   (comparaison exacte post-normalisation, jamais par préfixe — les deux directions testées aux deux niveaux).
 - `e3f8d49`+`8fb526e` — fenêtre de contexte du summarizer local dimensionnée au VRAI modèle
@@ -166,13 +329,13 @@ ré-exécute les preuves, push après verdict, validé sur le meeting réel de 6
   précoce au lieu du ValueError llama_cpp en fin de pipeline). Repro du crash : le meeting du jour,
   36 676 tokens contre le 8192 en dur. Validé en réel : summarize OK en ~3 min.
 
-**Décisions/état du jour** : `turbo` est le modèle ASR par défaut (décision Yanis, `config.toml
+**Décisions/état du jour** : `turbo` est le modèle ASR par défaut (décision de l'utilisateur, `config.toml
 [transcription]`, tranche l'item « re-measure turbo » plus bas — ses propres tests fr/en concluent parité).
 Clew.app ENFIN installée (le bundle installé était resté MeetingScribe.app du 03/08 : le meeting du jour
 a été enregistré par le vieux binaire dans `~/ownscribe/`, récupéré à la main — la migration CLI est no-op
 quand `~/clew` existe). Vieux bundle à la corbeille. **ZÉRO voiceprint sur disque** : le fix `cleanup --all`
 du 08-07 a purgé les 3 empreintes (comportement voulu du cleanup, conséquence non anticipée) — ré-enrôler
-Yanis/Devon/Kamal avant que l'auto-nommage revive.
+l'utilisateur/collègue A/collègue B avant que l'auto-nommage revive.
 
 **Verdict BMAD diarisation** (10 agents, 28 contestations DA, 4 lanes de réfutation à preuves fraîches ;
 dossier complet : workflow `wf_c1b82628-8d0`) : l'extraction d'EMBEDDINGS = ~92 % du temps de diarisation
@@ -219,7 +382,7 @@ tient ; étendre le gate de cellules centroïdes avant de le lancer ; (2) spike 
 14. **INFO** — `run_summarize` sur fichier passe le texte BRUT (en-têtes compris) au summarizer
     (pré-existant, inchangé).
 
-**Côté Yanis** : regarder la fenêtre de Clew.app (installée, ouverte, ton meeting du jour dedans) ·
+**Côté utilisateur** : regarder la fenêtre de Clew.app (installée, ouverte, ton meeting du jour dedans) ·
 ré-enrôler les 3 voix · débloquer le billing GitHub (CI) · ticket GitHub Support pour purger les objets
 non-atteignables (`178b05d` encore servi par SHA sur le repo public) · épingler `clew` sur ton profil.
 
@@ -259,8 +422,8 @@ for 1, 2, 5 live in the enrollment/overlap paragraphs below — read them before
    never auto. Roster `[speakers] known = [...]` doubles as ASR-name-correction vocabulary.
 2. ~~**Multi-sample `VoiceprintDB`**~~ **DONE 2026-08-26** (`1c6244c`+`48f3680`, reviewed+pushed —
    append semantics, CENTROID matching chosen by calibrated simulation: MAX = 40.5% false
-   positives with one contaminated sample, centroid = 0%; the empirical driver was Kamal-print
-   vs a Devon segment = 0.637, 0.013 under the 0.65 threshold. Real-data recheck tracked above).
+   positives with one contaminated sample, centroid = 0%; the empirical driver was colleague B-print
+   vs a colleague A segment = 0.637, 0.013 under the 0.65 threshold. Real-data recheck tracked above).
 3. ~~**Action-badge lie**~~ **DONE 2026-08-24** (`0e839b9`, reviewed+pushed — exact-match
    none-family filter in `SummaryDocument.bullets()`, both directions tested at parser AND
    `MeetingCounts.compute()` level; bonus `stripBulletMarker` fix on the placeholder display).
@@ -271,7 +434,7 @@ for 1, 2, 5 live in the enrollment/overlap paragraphs below — read them before
 6. ~~**Owner-track hallucination filter**~~ **DONE 2026-08-24** (`178f527`, reviewed+pushed —
    13 known FR/EN phrases, exact-normalized match, scoped to a quasi-silence RMS band 0.03;
    list + threshold are N=1-calibrated, see the 2026-08-24 doubt list item 10).
-7. ~~**Summary language**~~ **DONE 2026-08-24** (`9e2ae8b`, reviewed+pushed — Yanis picked INFER
+7. ~~**Summary language**~~ **DONE 2026-08-24** (`9e2ae8b`, reviewed+pushed — the author picked INFER
    from transcript language; instruction injected at the shared summarizer seam, all 3 backends,
    both call paths. Title generation still has no language instruction — doubt list item 11).
 8. **Anchor-chip → scroll e2e on real data** — the never-exercised path; today's meeting has
@@ -294,7 +457,7 @@ selection ruling: DECIDED 2026-08-06, not forced, see OPEN LIST item 2.
    ancrés", the real RMS strip renders, "27 interventions courtes masquées" with real examples,
    grouped turns, purple monospaced anchor chips, flat tracked rail. **What stays yours: the
    taste verdict** (glass/materials in motion can't be judged from a static capture).
-2. ~~Accent applied: PURPLE~~ **DECIDED 2026-08-06 (Yanis): KEEP macOS system selection.**
+2. ~~Accent applied: PURPLE~~ **DECIDED 2026-08-06 (the author): KEEP macOS system selection.**
    (`AppAccentColor`, one line to flip). Note from the live capture: the LIST SELECTION renders
    in your macOS **system accent** (green on this machine) — macOS drives selection from System
    Settings, not from `.tint`; the purple shows in chips/links. Forcing purple selection would
@@ -346,29 +509,29 @@ callout, turn grouping, flat tracked inspector rail with the N/M ratio):
     app records the physical device directly). The original item — diarize `mic.wav` + Owner by
     voiceprint — remains valid but drops in priority: it now only covers rooms with NO Zoom at
     all. Overlap on one mixed room mic stays the accuracy ceiling either way.
-    **CONFIRMED EMPIRICALLY 2026-08-03 by the first real call** (32:45, in-room with Devon,
-    Kamal + Yanis's room voice via the room entity): `system.wav` carried the full meeting
+    **CONFIRMED EMPIRICALLY 2026-08-03 by the first real call** (32:45, in-room with colleague A,
+    colleague B + the author's room voice via the room entity): `system.wav` carried the full meeting
     (envelope 96% active, 3 clean diarized clusters), rule (c) validated live — the user's
     system-level mute produced digital-zero `mic.wav` after 6s and the RMS gate dropped all of
-    it, and the mic↔cluster cosine (0.777 to Devon) proved usable as a WHO-IS-IN-THE-ROOM
+    it, and the mic↔cluster cosine (0.777 to colleague A) proved usable as a WHO-IS-IN-THE-ROOM
     signal. The user's end-of-meeting overlap hypothesis explained the one mis-attributed line.
 
-**Enrollment: DONE for the 2026-08-03 call — 3 voiceprints (Yanis, Devon, Kamal).** All enrolled
-from the real call WITHOUT fresh recordings: contextual inference gave SPEAKER_00 = Yanis (voice
+**Enrollment: DONE for the 2026-08-03 call — 3 voiceprints (the author, colleague A, colleague B).** All enrolled
+from the real call WITHOUT fresh recordings: contextual inference gave SPEAKER_00 = the author (voice
 forensics confirmed), the user settled the contradictory 01/02 mapping with one physical fact
-(Devon was in the room → SPEAKER_02 = Devon, so SPEAKER_01 = Kamal), and clips were cut from
+(colleague A was in the room → SPEAKER_02 = colleague A, so SPEAKER_01 = colleague B), and clips were cut from
 mid-run monologues per the overlap rules below. Verified 3×3 (each print vs a SECOND segment of
 each voice): diagonal 0.957 / 0.725 / 0.863, all cross pairs below threshold — but the worst,
-Kamal-print vs a Devon segment, hit **0.637, only 0.013 under 0.65**. Two reasons this is safe
-today and watched tomorrow: `match_speaker` is argmax-above-threshold, so Devon's own print
-(0.725+) outbids Kamal on his segments; but a meeting where one of them speaks and the other's
+colleague B-print vs a colleague A segment, hit **0.637, only 0.013 under 0.65**. Two reasons this is safe
+today and watched tomorrow: `match_speaker` is argmax-above-threshold, so colleague A's own print
+(0.725+) outbids colleague B on his segments; but a meeting where one of them speaks and the other's
 print exists while his own does NOT would sit on a knife edge, and overlap-contaminated segments
 score ambiguously on both. Re-measure this pair as more samples accumulate; it is the empirical
 argument for multi-sample prints. Future meetings now auto-name all three; today's meeting keeps
 SPEAKER_NN unless the user asks for `reprocess` (rewrites transcript/summary, ~30 min).
 CAUTION the inference needed: the OBVIOUS first read (SPEAKER_01 answers the "qu'est-ce qui a
-changé, Yanis" framing → must be Yanis) was WRONG — refuted by [24:28] where the same
-voice-coherent cluster (cos 0.782 across its two blocks) itself addresses "Yanis". Vocatives
+changé, <prénom>" framing → must be the author) was WRONG — refuted by [24:28] where the same
+voice-coherent cluster (cos 0.782 across its two blocks) itself addresses "the author". Vocatives
 EXCLUDE, responses only SUGGEST. Also measured: the laptop mic's 6 unmuted seconds matched
 SPEAKER_02 at 0.777 — that identifies who was IN THE ROOM (acoustic path to the laptop), not the
 owner. Syntax: `uv run ownscribe enroll --name "Sam" clip.wav` (10-30s; `speakers` lists,

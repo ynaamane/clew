@@ -88,7 +88,8 @@ phone-call profile) instead of 48 kHz — which dulls playback in every app unti
 renegotiates. The user noticed the degraded audio before any of us did.
 
 ```bash
-/usr/bin/log show --last 30s | grep -cE 'PauseIO|ResumeIO'   # absolute path: a zsh function shadows `log`
+/usr/bin/log show --last 30s | grep -E 'PauseIO|ResumeIO' | grep -vc defendpointd   # absolute path: a zsh function shadows `log`
+# defendpointd logs every process argv, so without the filter the count includes this command itself
 ```
 
 A missing config file means mic **ON** (`mic ?? true`), so pointing a test at a temp
@@ -144,6 +145,13 @@ readings in one session were correct when taken and wrong when reported: an `App
 a "1 uncommitted / 1 unpushed" that had both landed by the time the message arrived. Before
 reporting tree state as a finding, re-read it in the same breath — `git rev-parse HEAD origin/main`
 and `git status --porcelain` cost nothing.
+
+**When other agents run suites on the same tree, mutate in a frozen copy.** Parallel verifiers
+share the SwiftPM lock: a render that queues behind another agent's `swift test` sits at ~0 % CPU
+and looks hung (2026-11-26, about 4 minutes). And a sabotage in the live tree turns the OTHER
+agent's run red. The 2026-11-26 code reviewer copied the tree to `/tmp`, ran ~197 production
+mutations there, and confirmed the live tree byte-identical afterwards. Check `pgrep -fl swift-test`
+before reading a slow run as a deadlock.
 
 **A survived mutation, reported, is worth more than a passed one.** One agent predicted its
 call-site mutation would go red, ran it, got green, and published that against its own

@@ -44,8 +44,10 @@ Works with any app that outputs audio through Core Audio (Zoom, Teams, Meet, etc
 
 ## Installation details
 
-The [README](../README.md#install) covers the quick `uvx` install. Here are the rest of
-the paths.
+The [README](../README.md#install) covers the install from a checkout. Here are the other
+paths. An install without a checkout (`uvx`, `uv tool install` from git) has no audio
+capture helper: it can transcribe, summarize and read the library, but recording needs
+`bash swift/build.sh` in a checkout.
 
 ### Alternative summarization backends
 
@@ -76,7 +78,7 @@ uv tool install "clew[all] @ git+https://github.com/ynaamane/clew"
 git clone https://github.com/ynaamane/clew.git
 cd clew
 
-# Build the Swift audio capture helper (optional - auto-downloads if skipped)
+# Build the Swift audio capture helper (needed to record)
 bash swift/build.sh
 
 # Install with all backends
@@ -123,7 +125,7 @@ language = ""             # empty = auto-detect (locked per-file from the first 
 initial_prompt = "..."    # defaults to a bilingual FR/EN sentence to prime code-switching; override freely
 # hotwords = ""           # comma-separated words to boost recognition (softer hint than initial_prompt)
 # cpu_threads = 0         # CTranslate2 threads; 0 = auto-detect (performance core count), or explicit positive int
-engine = "whisperx"       # "whisperx" (default) or "canary_mlx" (A/B pilot, see below)
+engine = "whisperx"       # "whisperx" (default), "qwen_mlx" (local Qwen3-ASR, see below) or "canary_mlx" (A/B pilot)
 
 [canary]
 repo = "CogniSoftOrg/canary-1b-v2-mlx-bf16"  # HF repo of the MLX-native Canary-1B-v2 checkpoint
@@ -201,6 +203,12 @@ clew purge --dry-run          # preview what would be purged, without deleting a
 summaries are never touched, so past notes remain readable even after their source audio
 is gone.
 
+Two kinds of folder are skipped even with `--all`. A recording still in progress (a
+`*.tmp.wav` track is present, or its audio changed in the last two minutes) is never touched.
+A meeting with no transcript yet keeps its audio, because that audio is the only copy and
+`resume`/`reprocess` need it; `purge` lists these and says so. Add `--include-untranscribed`
+to purge them too.
+
 ## Summarization Templates
 
 Built-in templates control how transcripts are summarized:
@@ -245,7 +253,7 @@ Voiceprints created by enrollment (below) are biometric data with real legal wei
 
 Enroll a speaker's voice from a short reference clip (a few seconds of them speaking,
 isolated) to have their real name appear in transcripts instead of a generic
-`SPEAKER_00` label:
+`Voix 1` label:
 
 ```bash
 clew enroll --name "Alice" alice-sample.wav
@@ -257,11 +265,55 @@ Enrollment requires the same HuggingFace token as diarization (§ Speaker Diariz
 above).
 
 During a meeting, every diarized speaker cluster is compared against enrolled
-voiceprints by cosine similarity. A match above the threshold (default `0.65`) gets the
-enrolled name; anything below gets `Unknown-1`, `Unknown-2`, etc., never a forced wrong
-match. If you record with `--mic` (or `capture_mode` retains separate tracks), your own
-segments are always labeled `Owner` directly from the microphone track and are never sent
-through diarization or matching, since you're a known speaker by construction.
+voiceprints by cosine similarity, in three bands around the threshold (default `0.65`,
+margin `0.05`): at `0.70` or above the cluster gets the enrolled name; between `0.60` and
+`0.70` it stays unnamed and the closest enrolled name is only recorded as a candidate
+("Ressemble à ... · à confirmer" in the app, never written into the transcript); below
+that it is unknown. Unnamed clusters are labelled `Voix 1`, `Voix 2`, ... in order of first
+speech, so a label never depends on how many clusters matched. If you record with `--mic`
+(or `capture_mode` retains separate tracks), your own segments are always labeled `Owner`
+directly from the microphone track and are never sent through diarization or matching,
+since you're a known speaker by construction.
+
+Naming a voice you did not enrol beforehand takes one command per voice, after which every
+later meeting recognises it:
+
+```bash
+clew name-voice ~/clew/2026-11-26_1015_standup --label "Voix 2" --name "Alice"
+```
+
+This enrolls the vector the meeting already stored for that voice (no model load, no
+token), then rewrites only that label's speaker headers in the transcript. `Owner`, an
+empty name, `Moi`, `Inconnu` and `Voix N` are refused as names. The app does the same from
+the inspector (button "Nommer…" next to an unnamed voice).
+
+### Voice recognition model
+
+Voice recognition runs only when the model is on disk, so a blocked or slow network can
+never stall a transcription. Install it once, with a Hugging Face token that accepted the
+model terms:
+
+```bash
+HF_TOKEN=hf_... bash scripts/setup-voice-models.sh      # downloads pyannote/speaker-diarization-community-1
+bash scripts/setup-voice-models.sh --check              # exit 1 if it is not installed
+```
+
+Then set `[diarization] enabled = true` (or use the switch in the app settings, "Reconnaissance
+des voix"). Each meeting records the outcome in `transcription_engine.json`
+(`voices.status` is `off`, `no_token`, `model_missing` or `ok`), and the app says so in the
+Voix section instead of leaving every voice as "Inconnu" without a reason. A meeting whose
+system track is silent is flagged `mic_only`: every voice in the room was heard through the
+microphone and is labelled `Owner`.
+
+### Speaker bleed on the microphone track
+
+On speakers (no headphones) the call leaks into `mic.wav`. A mic line of four words or more
+is set aside when nearly all its words (70%) appear in the system track within 6 seconds
+and the system track was at least 1.5 times louder than the mic over that span. The set-aside
+lines are not deleted: they are written to `mic_bleed.json` in the meeting folder, and the
+app's inspector says how many were set aside ("N lignes du micro écartées"). The three
+thresholds (70%, 1.5 times, 6 seconds) come from aggregate counts over past meetings, not
+from hand-labelled audio: listen to a few set-aside lines before trusting them.
 
 ```bash
 clew speakers            # list all enrolled names
@@ -347,3 +399,41 @@ Clew builds on some excellent open-source projects:
 - [llama.cpp](https://github.com/ggerganov/llama.cpp) / [llama-cpp-python](https://github.com/abetlen/llama-cpp-python): local LLM inference
 - [Ollama](https://ollama.ai): local LLM serving
 - [Click](https://click.palletsprojects.com): CLI framework
+
+## Qwen local sur Apple Silicon
+
+Le Mac utilisateur utilise désormais Qwen3-ASR 1.7B en MLX 8 bits par défaut. Le 0.6B
+reste sélectionnable pour privilégier la vitesse. Les dépendances mlx-audio sont
+isolées du venv WhisperX dans un venv dédié aux versions figées ; le worker utilise les
+poids déjà téléchargés hors ligne et n'a besoin ni d'`uv` ni du réseau pour transcrire.
+
+```toml
+[transcription]
+engine = "qwen_mlx"
+model = "qwen3-asr-1.7b"
+
+[qwen_mlx]
+python = "~/clew-qwen/.venv/bin/python"   # venv du worker, versions de qwen_mlx_requirements.txt
+```
+
+Installation sur une nouvelle machine (une fois, en ligne) : `bash scripts/setup-qwen-mlx.sh`.
+Si le venv manque, la transcription s'arrête avec un message qui donne le chemin et cette
+commande.
+
+Avec `engine = "qwen_mlx"`, `model` doit être `qwen3-asr-1.7b` ou `qwen3-asr-0.6b` (la casse
+est ignorée). Toute autre valeur, y compris le `large-v3` hérité de WhisperX, arrête la
+commande avec un message qui nomme les deux identifiants, au lieu de lancer le petit modèle
+sans le dire.
+
+Choix explicite ponctuel : `clew reprocess --local-model qwen3-asr-1.7b DIR`.
+L’alignement FR/EN reste assuré par WhisperX. La diarisation a ses propres réglages ;
+agrandir le modèle ASR ne l’active pas automatiquement.
+
+### Anciennes configurations
+
+Un `config.toml` écrit pour une version antérieure reste valide. Les sections du moteur
+cloud retiré et de l’ancienne attribution des noms par un LLM sont lues puis ignorées.
+Un `[transcription] engine` qui n’est ni `whisperx`, ni `qwen_mlx`, ni `canary_mlx`
+retombe sur `qwen_mlx` avec `qwen3-asr-1.7b`, et la commande affiche une ligne
+d’avertissement sur stderr. Choisir un modèle dans Réglages, ou passer
+`--local-model` à `clew reprocess`, remplace ce repli.

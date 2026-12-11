@@ -6,13 +6,43 @@ Bug journal + key decisions. Read before debugging. Format: what broke / root ca
 
 - **Fork ownscribe, don't greenfield.** It already ships the hardest part — macOS audio capture with separate mic+system taps, whisperx+pyannote pipeline, per-speaker Markdown/JSON output. Building from scratch was over-engineering.
 - **Whisper large-v3, NOT turbo, NOT Parakeet, NOT Canary.** large-v3 wins on FR/EN. Turbo's pruned decoder is weaker on French. Parakeet has NO language conditioning → involuntarily TRANSLATES spontaneous French to English (silent falsification — disqualifying). Canary was a real A/B candidate (has source_lang) but the pilot on real code-switched audio showed it LOSES by 66pts on switch spans → whisperx stays default.
-  **SUPERSEDED for the turbo half (2026-08-24, user decision):** Yanis's own repeated tests find turbo ≈ large-v3 on both FR and EN, and the BMAD audit found the original anti-turbo citation was an SEO blog mislabeling an English-only number (real spontaneous-French data: turbo ties or wins — TODO.md § Performance item 2). `model = "turbo"` is now set in this machine's `~/.config/clew/config.toml`; the CODE default stays `large-v3` (changing it is a separate, reviewable decision). The Parakeet/Canary halves stand unchanged.
+  **SUPERSEDED for the turbo half (2026-08-24, user decision):** the author's own repeated tests find turbo ≈ large-v3 on both FR and EN, and the BMAD audit found the original anti-turbo citation was an SEO blog mislabeling an English-only number (real spontaneous-French data: turbo ties or wins — TODO.md § Performance item 2). `model = "turbo"` is now set in this machine's `~/.config/clew/config.toml`; the CODE default stays `large-v3` (changing it is a separate, reviewable decision). The Parakeet/Canary halves stand unchanged.
 - **Capture = CoreAudio process tap (macOS 14.2+), NOT ScreenCaptureKit.** SCK requires Screen Recording permission even for audio-only. The CoreAudio tap uses the audio-only permission (assures the user the app can't see the screen) AND is testable headless. SCK kept as a <14.2 fallback.
 - **Your voice vs the call = TWO PHYSICAL SOURCES**, not diarization: your mic (what you send) = mic.wav = "Owner", the system tap (what you receive) = system.wav = diarized. Perfect separation by construction — but only on HEADPHONES (see echo below).
-- **Diarization: pyannote community-1 on CPU, never MPS.** The whole ASR path is CPU-bound anyway (CTranslate2 has no Metal backend), so forcing CPU costs nothing extra. MPS re-test deferred to the token pass.
+- **Diarization: pyannote community-1. Originally "on CPU, never MPS" — SUPERSEDED: `diarization.device = "auto"` prefers MPS since 2026-08-25 (see RESOLVED below).** The whole ASR path is CPU-bound anyway (CTranslate2 has no Metal backend), so forcing CPU costs nothing extra. MPS re-test deferred to the token pass.
   **PREMISE CORRECTED (2026-08-24, BMAD):** the Metal kernel that crashes pytorch#181650 was added to torch AFTER the 2.8.0 this project runs — MPS here is UNTESTED, not proven blocked, and two independent sources put the potential diarization gain at ~9-13x. The never-run parity gate (`scripts/verify_with_token.py check_mps_vs_cpu_diarization`) is the decision point; it must be extended with per-centroid norm+cosine cells first, because segment-set equality cannot see the zero-norm-centroid failure below.
   **RESOLVED (2026-08-25, gate run + flip shipped):** the extended gate ran against real audio — bit-faithful CPU/MPS parity (84/84 segments, per-centroid cosine 1.000000, no degenerate norm) and a measured **29.46x** on diarization (CPU 144.1s → MPS 4.9s on a 240s clip; mechanism verified per-stage: embeddings 30.7x, segmentation 22.8x — `.to("mps")` moves the WHOLE pipeline, which is why the 9-13x "embeddings-only" ceiling of ~11.6x was beaten). Diarization now defaults to MPS via `diarization.device = "auto"` (de08f45..0c49d33; graceful CPU fallback, loud ValueError on invalid config values). The original "never MPS" line above is fully superseded.
 - **Naming reuses pyannote's own per-cluster embeddings** (DiarizationPipeline return_embeddings=True) — no separate ECAPA/SpeechBrain dependency.
+
+## 2026-11-18 — a package-manager upgrade silently killed the local engine
+
+- **What broke**: every local Qwen transcription after 2026-11-17 17:29; the recording existed,
+  the transcript never did. **Root cause**: the worker ran as `uv run --offline --with
+  mlx-audio==0.6.1`, i.e. its whole environment lived in uv's CACHE. Homebrew upgraded uv
+  0.13.4 → 0.13.9, which reads new cache buckets (`simple-v28`, `wheels-v8`); the old entries were
+  still on disk but invisible, and `--offline` turned that into a hard failure. The first
+  explanation offered (the 0.13.0 cache-format note) was wrong — the old uv was already 0.13.4; what
+  settled it was listing the buckets the new uv actually wrote. **Second defect behind the first**:
+  only `mlx-audio` was pinned, so the re-resolution drifted 12 transitive packages (transformers
+  5.20.2 → 5.23.0) with nobody validating it. **Fix**: a dedicated venv from a fully pinned closure
+  (`qwen_mlx_requirements.txt`, `scripts/setup-qwen-mlx.sh`), launched as `python -I`, with no
+  package manager on the runtime path. **Lesson**: a cache is not an installation — anything
+  production needs at run time must live somewhere a tool upgrade cannot invalidate. And pin the
+  CLOSURE, not the top-level package.
+- **A gated real test that SKIPS on a missing environment turns a wrong default into a skip.**
+  The first `tests/test_qwen_mlx_real.py` called `pytest.skip` when the venv was absent; the reviewer
+  changed the default path to a wrong one and got 11 passed, 1 skipped. A hardware test someone runs
+  on purpose must FAIL when the thing it exists to check is missing, and skip only on a platform
+  condition it cannot control (here: the macOS voice `Thomas` used to generate the stimulus). Same
+  review: three copies of one default (dataclass, config template, setup script) drifted
+  independently under mutation until a test tied them together, and the worker's stderr went to a
+  temp file nobody read — which is why the original failure surfaced as a generic message.
+- **Two pre-existing reds that look like regressions.** `test_anchoring.py::
+  test_pipeline_passes_a_timestamped_transcript_not_flat_text[markdown|json]` builds a real `Config`
+  with `summarization.enabled = True` and never patches the model download, so it tries to fetch
+  Phi-4-mini from huggingface.co and fails on the corporate proxy certificate (230 retry spinner lines).
+  The two Swift real-fixture tests read `~/clew/2026-07-27_*`, which no longer exists on this
+  machine. Neither is caused by a Qwen change; check the traceback before attributing a red.
 
 ## The 2026-08-25 team session — the BMAD plan executed, and what the reviews caught
 
@@ -441,17 +471,17 @@ large-v3 CPU on this Mac: 165 back-to-back transcriptions over a real 3605s hour
 ## 2026-08-03 evening — the first real call, and what speaker forensics taught
 
 - **A vocative EXCLUDES its speaker; a response only SUGGESTS.** The obvious read — "SPEAKER_02
-  asks *qu'est-ce qui a changé, Yanis*, SPEAKER_01 answers → SPEAKER_01 = Yanis" — was WRONG,
+  asks *qu'est-ce qui a changé, <prénom>*, SPEAKER_01 answers → SPEAKER_01 = the author" — was WRONG,
   refuted by [24:28] where the same voice-coherent cluster (0.782 across its two blocks) itself
-  says "si vous êtes d'accord, Yanis" mid-monologue. Exclusion evidence is hard; turn-taking
+  says "si vous êtes d'accord, <prénom>" mid-monologue. Exclusion evidence is hard; turn-taking
   evidence is soft. Build name-inference on exclusions first.
 - **Both contradictory identity clues were the literal FIRST and LAST lines of the recording** —
   exactly where diarization mis-attributes most (warm-up, wrap-up overlap). Downweight boundary
-  lines as evidence. The user's own hypothesis (he and Devon talked simultaneously at the end)
+  lines as evidence. The user's own hypothesis (he and colleague A talked simultaneously at the end)
   explained the final mis-attributed line: overlap in one mixed channel lands in whichever
   cluster is nearest, sometimes a third party's.
 - **The unmuted mic seconds identify who is IN THE ROOM, not who the owner is.** mic[0:6s]
-  matched SPEAKER_02 at 0.777 — tempting to read as "that's Yanis". The timeline said
+  matched SPEAKER_02 at 0.777 — tempting to read as "that's the owner". The timeline said
   SPEAKER_02 was the one TALKING during those seconds: the laptop mic samples whoever is
   audible nearby. Same measurement, opposite meaning — the cross-reference (what was happening
   at that timestamp) is what kept it honest. It became a usable physical-presence signal.
@@ -464,7 +494,7 @@ large-v3 CPU on this Mac: 165 back-to-back transcriptions over a real 3605s hour
   (same format × same duration); `cmp` proved different bytes and RMS sampling proved the mix
   carried the meeting. Size equality is a hypothesis generator, never a conclusion.
 - **For "is X displayed", the AX tree outranks a screenshot.** The window refused
-  `screencapture` at that moment, but the AX dump gave `AXStaticText ="Yanis"/"Devon"/"Kamal"`
+  `screencapture` at that moment, but the AX dump gave `AXStaticText ="<name 1>"/"<name 2>"/"<name 3>"`
   at real coordinates in the LIVE app — text + position, no pixel interpretation. Know which
   evidence class the claim needs; sometimes the fallback is stronger than the preferred tool.
   (The off-screen render harness could NOT close this one: it isolates the home dir by design,
@@ -473,3 +503,67 @@ large-v3 CPU on this Mac: 165 back-to-back transcriptions over a real 3605s hour
   0.637 vs a 0.65 threshold — argmax matching absorbs it while both prints exist, but the
   0.013 margin is the empirical case for multi-sample voiceprints, written down before it
   bites.
+
+## 2026-10-21 — first install on a corporate-managed Mac: no Hugging Face, a cloud engine instead (removed 2026-11-26)
+
+- **`git+https://github.com/...` fails here with `Permission denied (publickey)`.** The global git config rewrites `https://github.com/` to SSH, and the only key is for the corporate GitHub host. Install from the archive instead (`uv tool install https://github.com/ynaamane/clew/archive/HEAD.zip`) or clone with `GIT_CONFIG_GLOBAL=/dev/null git clone https://...`.
+- **The app finds the CLI at `~/meeting-scribe/.venv/bin/clew` (or `$CLEW_REPO_ROOT`), never on PATH** (`OwnscribeBinaryResolver.swift`). A `uv tool install` gives a working terminal `clew` and an app that says "CLI absent". Here `~/meeting-scribe` is a symlink to `~/clew-src`.
+- **The corporate proxy has two layers.** First it re-signs TLS with its own CA (`CERTIFICATE_VERIFY_FAILED`), fixed by exporting the macOS keychains into a PEM and pointing `SSL_CERT_FILE`/`REQUESTS_CA_BUNDLE` at it. Then it redirects `huggingface.co`, `ollama.com`, `registry.ollama.ai` and `lmstudio.ai` to the corporate AI portal. That is policy, not a bug: do not route around it through public mirrors. `download.pytorch.org` is open, so the wav2vec2 alignment models do download.
+- **Creating the config from `DEFAULT_CONFIG_TOML` silently turned the mic OFF.** The template says `mic = false`, while the app's no-config default is `mic ?? true`. The next real call recorded only `recording.wav`, so the user's voice and the Owner split were lost for good. Whenever you create a config for a user, diff its values against the defaults they were relying on.
+- **A text-only LLM cannot be trusted as a diarizer.** Two different LLMs agreed on 54 % of segments of the same call, and one invented a participant the other never saw. Ship it labelled as a guess, never as fact; in practice it produced duplicated and generic names, and the pass was removed on 2026-11-26 in favour of voice recognition from the audio.
+- **A mutation run gave a false RED through a stale `__pycache__` again** (the same trap as 2026-09-10): the mutant `0.0` and the original `0.9` have the same byte size and were written within the same second. Clear `__pycache__` or use `PYTHONDONTWRITEBYTECODE=1` between mutants.
+- **Command Line Tools alone cannot build the app**: SwiftUI macros (`@State`) and XCTest ship only with Xcode. After installing it: `sudo xcode-select -s /Applications/Xcode.app`.
+- **`scripts/setup-codesign-identity.sh` checks the `openssl` on PATH, not `$OPENSSL_BIN`**, so the documented `OPENSSL_BIN=...` workaround still fails on LibreSSL. Run it with `PATH=/opt/homebrew/opt/openssl@3/bin:$PATH`.
+- **`build-app.sh` fails half-way on a managed `/Applications`**: `rm -rf /Applications/Clew.app` empties the bundle and then cannot unlink the directory (the user is not an admin), leaving an EMPTY app. Use `SKIP_INSTALL=1`, then `ditto dist/Clew.app /Applications/Clew.app` into the existing directory, then `codesign --verify` and `cmp` the binary by hand. Back up the old bundle first (`~/clew-backup/`).
+- **The library views cached the transcript per meeting id**, so a reprocess or relabel stayed invisible until relaunch, and the user reported "names not assigned" when they were. Views now key on `transcriptModifiedAt`, and `LibrarySelection.resolve` matches by id; with value equality, a changed mtime would have made the selection jump to the first meeting.
+
+## 2026-10-28 — A local wrapper kit for a managed network (not in the repository; details archived in `private/`)
+
+- **A wrapper that must override a tool's endpoint has to beat the user's own settings file.** The tool's `settings.json` `env` outranks the shell, so unsetting shell variables silently bypassed the wrapper. Only a `--settings` layer wins, and since the port is dynamic the wrapper writes a per-run settings file (the value `"0"`, `""` and `"false"` all neutralise a boolean toggle).
+- **With `HTTP(S)_PROXY` set and no `NO_PROXY`, a loopback call goes to the network proxy and hangs.** Verified bare (hangs) vs `NO_PROXY` in the settings layer (works).
+- **A `claude -p` that hangs says nothing; put a logging proxy in the middle.** The causes were only visible by reading the request the client actually built. A plain `curl` worked from the start because it sent neither of the two things the far end rejected.
+- **The real SDK validates its settings at import.** An "is the SDK installed?" probe must use `importlib.util.find_spec`. The real run caught this after 47 green tests, because the fake SDK imported cleanly; the fake now fails at import the same way.
+- **A test fixture can contain the bug.** The fake SDK joined its fields with `|`, and the tricky-secret case contained a `|`. The fixture returns JSON now.
+- **Keychain spike, abandoned for a `.env`, but worth remembering:** `security find-generic-password -w` prints the password as hex when it holds a non-ASCII byte, which cannot be told apart from a secret that is itself hex. Writing through `security -i` with `-X <hex>` keeps the secret out of `argv`; reading from a process with no controlling terminal needed no prompt.
+- **Bash on macOS is 3.2:** no `${var^^}`, associative arrays or `mapfile`. Run installer tests with `/bin/bash`, not the Homebrew one on PATH.
+- **A guard needs a test where the guard is the only thing standing.** The `$HOME` guard was bypassable (`$HOME//`, `$HOME/.`, a symlink to it) and only a missing marker file stopped `rm -rf`: plant the marker in the test. A path guard written with string comparison is also bypassed by APFS being case-insensitive (`$R/HOME` vs `$R/home`, `pwd -P` does not normalise case); compare with `[ a -ef b ]` and walk up from `$HOME`. A marker that is a symlink made the installer truncate its target through `: >marker` (accept only a regular file), and a newline or tab in the install path produced an invalid `settings.json` while the installer reported success.
+- **`urllib` follows redirects and re-sends `Authorization`; `read1` on a `Content-Length` response that is cut short returns `b""` instead of raising,** only a chunked cut raises `IncompleteRead`.
+- **A test harness can lie in three ways, all hit here.** A command launched with `&` from a non-interactive shell gets SIGINT *ignored*, and that disposition survives `exec`, so a Ctrl-C test inside it reached nobody (reset it with `signal.signal(SIGINT, SIG_DFL)` in the forked child). On macOS a process exiting with unread output on its pty blocks in `close`, even against SIGKILL: always drain the master until EIO before `waitpid`. A proxy under test that honours `HTTP_PROXY` makes a loopback fake server unreachable too, so isolate the leg you mean to test. And with a server that is down, "0 requests logged" can just mean the log is written after the reply.
+- **Check what the far end RECEIVED, not that a request arrived.** A personal credential in the user's settings reached the fake server instead of the helper-provided one (24 characters vs 661), which would have failed against the real service and leaked a personal credential. The fake now logs header lengths, and the per-run settings layer blanks those variables.
+- **Passing the parent pid beats asking for it.** A proxy that reads `os.getppid()` itself captures pid 1 if its parent has already died and then lives forever; the wrapper hands it `$$`. `disown` on the background proxy removes the "Terminated: 15" line bash prints on every exit.
+- **A network being unreachable looks exactly like a kit bug.** The target host did not resolve while the VPN was off: check `dscacheutil -q host -a name <host>` before debugging.
+
+## 2026-11-25 — "nothing before Nov 20", deletion, and agent access, built during a live recording
+
+- **"I can't see older meetings" was a UI cap, not lost data.** `~/clew` held all 57 meetings back to 2026-10-21; the Library showed 10 because `RecentTranscriptsStore.recentMeetings(limit: 10)` was the default `AppState` used. List the disk before believing any absence in the UI. Removing the cap then exposed a cost the cap had hidden: every list change re-parsed every full `transcript.md` on the main thread (151-153 ms at 57 meetings, 1.93 s on a synthetic 636). An mtime-keyed `MeetingFactsCache` filled off-main brought it to about 4 ms (tester measurement, 3 warm passes, swiftc -O on the production files).
+- **During a live recording, the repo IS production.** The app transcribes at meeting end through the editable `.venv/bin/clew`, so a half-written `cli.py` or a `uv sync` at that moment loses the meeting's transcript. Rules that held for a 59-minute recording: no `uv run/sync/add`, every `cli.py`/`pipeline.py` edit complete in one write followed by `clew --help`, Swift tests filtered only, no install until no `*.tmp.wav` is left. It transcribed fine. One slip: a reviewer ran `pytest` without `-m "not hardware"` and fired two real captures with an `afplay` chime. The mic meter stayed flat, but the bare command is never safe here.
+- **A test env must reproduce the production LOCALE, not just the code path.** The invalid-UTF-8 test for the MCP server spawned the server with env `{HOME, PATH}`, which puts Python in the C locale, where stdin uses `surrogateescape` and never raises. So the test passed with the fix removed. Under `LANG=en_US.UTF-8`, the same bytes crashed `clew mcp` (exit 1) because the fix lived only in the module entry point. Same family as the Finder-PATH lesson: the environment is part of the input.
+- **The backgrounded-pytest SIGINT trap recurred** (first seen 2026-10-28): `test_sigint_ends_the_server_without_a_traceback` hangs 30 s whenever pytest is launched with `&`, because the child inherits SIGINT as ignored. Reset `SIG_DFL` in the child, or skip when `signal.getsignal(SIGINT) is SIG_IGN`.
+- **The documented CoreAudio meter counted itself.** `defendpointd` logs every process's argv, so `log show | grep -c PauseIO` matches its own command line. Use `| grep -E 'PauseIO|ResumeIO' | grep -vc defendpointd` (fixed in CLAUDE.md and the suite-hygiene skill).
+- **Mutating code that a `python -I` subprocess runs needs a copied venv.** `-I` drops `PYTHONPATH`, so `_clew.pth` sends the subprocess back to the main checkout and every mutant "survives". The reviewer copied `.venv`, repointed `_clew.pth` and the shebang, and hash-checked the copy against the real file before and after each of 59 mutants.
+- **A read-only MCP server plus a CLI is not duplication when both are thin.** All logic lives in `library.py`. MCP gives agents discoverable, permission-scoped read access and has no delete tool on purpose; the CLI carries delete and human use. Its instructions mark transcript text as untrusted, because a participant can speak an instruction aimed at the reading agent.
+
+## 2026-11-26 — copyable meeting ids, a workflow killed by the network, a fake meeting in the render
+
+- **A `not-converged` workflow with null review and test means "never ran", not "failed review".** The meeting-id batch died on a network outage: every agent after the planner hit `ENOTFOUND`, and 12 failures surfaced only as `{"status":"not-converged","review":null,"test":null,"build":null}`. Read the run's `<failures>` before believing anything about the code. The first builder had already written three files mid-work, so the recovery was to edit the builder prompt to audit the partial tree first, then resume with `resumeFromRunId`. The planner came back from cache and the batch converged in 3 rounds.
+- **The off-screen render showed a fake meeting called "INDEX.md".** `RenderFixture.isolatedHome` (DesignRenderTests.swift) creates a FOLDER for every entry of `~/clew`, files included, so the new `INDEX.md` became a row and the count read 60 for 59 meetings. The app's own store keeps directories only (`isDirectoryKey`). Same rule as the 2026-07-30 visual review: a screenshot shows the tool's state and the code's state superimposed, so reproduce through the app's code path before filing a defect.
+- **`capture.sh` saying "open its window with Cmd-0 first" can mean the screen is locked.** The window was open; the console was locked. Check `ioreg -n Root -d1 -a | grep -A1 IOConsoleLocked` before retrying, and fall back to `render.sh`. The render selects no meeting, so it cannot show the meeting header, the id or its copy button: those stay unverified until someone looks.
+- **A copied reference keeps the on-screen timecode, which is not the file's.** Past one hour the app copies `<id> [60:11]` while `transcript.md` writes `[01:00:11]`. The MCP server and `clew show --start` resolve both (60 of 60 sampled past-hour lines), but a plain `grep` of the file does not. This was a deliberate choice, so the copied text matches what the user sees. Document it rather than "fix" it.
+
+## 2026-11-26 — the Prise redesign: a mockup's copy, a width that was not a measure, data the file does not have
+
+- **A mockup's safety copy must be checked against the real mute path, not adopted.** All three variants carried a mute-not-confirmed banner, and the two rated best for accessibility said things like "L'enregistrement continue" or "Seul l'enregistrement est coupé". The planner traced `applyMasterMute`: when the system mute is not confirmed, the app falls back to `setLocalMicMute`, which silences the user only in the RECORDING. So the mockup sentence was half true about the most dangerous silent failure (the user thinks the call cannot hear them). The shipped wording (`MuteWording`) depends on whether a recording is active, and says to mute in the call app as well. Designers write plausible copy; only the code knows which sentence is true.
+- **"Cap the column at about 560 pt" was not a reading measure.** Measured with AppKit on a French sample, New York at 15 pt averages 6.80 pt per character, so 560 pt gives about 82 characters per line against the 55–70 target. The cap is now derived from a measuring test (`ReadingMeasure`). Specify a measure in characters and convert it per face and size; a width copied from a mockup in another font is a different measure.
+- **A design element can need data the file does not store.** Prise draws per-voice lanes as speech intervals, but `transcript.md` stores only `[start]` per line, with no end. The lanes ship as onset ticks (one mark where each line starts), because drawing widths would have simulated data. Real intervals need the Python writer to emit an end time. Check the data model before accepting a mockup element; "it is in the design" is not a source.
+- **`defaultSize(1280×800)` does nothing for an existing user.** SwiftUI applies it only when no saved window frame exists, so the user's previous 1080×660 window survives the install. Say so when claiming a new default size, or reset the frame deliberately.
+- **Two reviewers with different lenses recommended different bases.** The visual reviewer chose Carnet (clearest single bright moment), the HIG reviewer chose Prise (most native, most accessible, best mute wording). Both were right on their own criterion. The user chose after seeing both arguments and the mockups opened in a browser, not through a question dialog (they rejected that). Present the disagreement; do not average it away.
+- **Parallel verifiers on one Swift tree contend for the SwiftPM lock and for the files.** The visual reviewer's render queued about 4 minutes behind another agent's `swift test`, which looks like a hang (xctest at 0.3 % CPU) but is not. The code reviewer avoided interference by sabotaging production in a frozen copy (`/tmp/review-pristine` → `/tmp/review-clew`, about 197 mutations), confirming the live tree byte-identical afterwards. Mutate in a copy whenever another agent is running suites on the same tree.
+
+## 2026-11-27 — recording and mute exit paths: a display flag is not the hardware
+
+- **A guard on the display flag is not a guard on the hardware.** `restoreUnmutedOnQuit` began with `guard isMuted, appOwnsMute`, and `isMuted` is what the popover shows. After a refused unmute the flag said "live" while the device was still muted, so Cmd+Q, SIGTERM and the Quit button all skipped the one retry that mattered. Ownership of the hardware state (did the app change it, may it still be changed) is its own variable, read back from the device wherever possible. Even after the fix one case was still guarded by the flag: a refused unmute whose readback is unreadable. A mutation that put `isMuted` back survived until a test built exactly that device.
+- **A mutation run with a hand-written test filter can report a survivor that is a filtered-out class.** `MuteOwnershipRuleTests` lives in `PipelineSettlementTests.swift`, a file whose other class has a different name; the regex named the file's first class only. Derive the filter from `grep "^final class"` over the files you mean to cover, then read every survivor as "bad test or bad filter" before writing a test.
+- **An unread `Pipe()` on a child's stdout is a deadlock at 64 KB and a crash when the app exits.** `PipelineRunner` read stderr (progress) and wrapped stdout in a `Pipe` nobody read. The earlier fix made `JsonProgress` survive a closed stderr; the next write, `click.echo("Transcript saved to ...")`, still raised `BrokenPipeError` (exit 120) before the summary, title and index refresh. Reproduced with a three-line child before changing anything. When a child must outlive its parent, check every inherited descriptor, not the one the last bug named. `/dev/null` is the right sink for an output nobody consumes.
+- **Moving a line so an early `return` fits can reorder a realtime teardown.** `MicCapture.stop()` released the file before removing the tap to make room for `guard let createdEngine else { return }`. The tap block writes to that file on the audio thread; removing the tap is what quiesces it. The reordering was invisible to every hardware-free test because the engine is never created there. A source-order guard names the sequence; the real proof needs a recording on hardware.
+- **Every folder in the output directory is a meeting.** A start refused by a permission left an empty dated folder that the Library listed. Cleanup after a failed side effect has to remove what the attempt created, and only that: a second test keeps a folder that holds anything else.
+- **A WAV that is never released is empty to every reader.** Measured with `AVAudioFile` float32 output: after 5 s, `exit(0)`, `_exit(0)` and SIGKILL all leave 1,924,096 bytes that `afinfo` reads as 0 s and `AVAudioFile.length` as 0. Quitting the app has to stop the captures before it terminates; a crash needs a header repair that is not built yet (see `TODO.md`).

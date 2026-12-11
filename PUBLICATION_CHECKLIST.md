@@ -1,13 +1,13 @@
 # Publication checklist
 
 Single gate before any repo visibility flip (`gh repo edit --visibility public`). Consolidates
-steps A1 through A7 of the Track A plan (`/Users/yanisnaamane/taff/docs/plans/2026-08-04-usine-signal-portfolio.md`,
+steps A1 through A7 of the Track A plan (`~/taff/docs/plans/2026-08-04-usine-signal-portfolio.md`,
 item 8) plus the license and CONTRIBUTING checks. No box below is checked without a proof
 location (file path, command, or commit hash). Statuses are honest, not aspirational: PENDING
 means PENDING, not "almost done."
 
 **Caveat on every SHA and run URL cited below**: A3 (git history treatment) is still an open
-decision. If Yanis chooses the excision path, the rewrite changes every commit hash after the
+decision. If the author chooses the excision path, the rewrite changes every commit hash after the
 first touched commit (measured: 302 of 317 commits shift). Any proof here that cites a SHA or a
 CI run URL, including `285a5c6`, `879cea5`, `4eab296` and `007832f` below, was captured before
 that rewrite and is provisional: it will need to be re-captured against the post-rewrite history
@@ -35,19 +35,19 @@ employer name and the client project codename appear below as descriptions rathe
   Done at HEAD `879cea5` (same content as `285a5c6`, no NDA-relevant edits since, other than the
   two items below closing). Pattern: the widened NDA pattern described at the top of this file,
   all tracked files, `.git` excluded. Full occurrence table with a verdict per line is in
-  `/Users/yanisnaamane/taff/docs/handoffs/reports/2026-08-04-meeting-scribe.md`. Re-run that
+  `~/taff/docs/handoffs/reports/2026-08-04-meeting-scribe.md`. Re-run that
   session: 28 occurrences (excluding the `MeetingsLack`/`ClaimsLacking` substring false
   positives, consistent with the report's count), all in the ACCEPTABLE class per the plan's
   criteria (generic colleague-voice examples, internal project-ticket references with no
   employer identified, the employer name used alone as a nameable career fact per the project's
   own NDA read). Zero occurrences of the codename. Two items the report flagged as needing a
   human decision: **both RESOLVED**, commit `d154869` ("docs: reframe pilot as global-recorder,
-  not client-fed (pre-publication)"), landed the same day, before either reached Yanis as an
+  not client-fed (pre-publication)"), landed the same day, before either reached the author as an
   open question. Stale citation refreshed this session (2026-08-07), re-checked directly rather
   than trusted:
   - `NOTES.md:629`, `pilot/run_pilot.py`, `pilot/fetch_fallback_clip.py` used to name the
     employer in the phrase describing the fallback clip; reworded to generic terms ("without any
-    user-provided audio", "a real, Yanis-provided meeting clip"). Re-verified this session: a
+    user-provided audio", "a real, author-provided meeting clip"). Re-verified this session: a
     grep for the employer name across `NOTES.md`, `pilot/run_pilot.py` and
     `pilot/fetch_fallback_clip.py` returns zero matches (this checklist
     previously cited that old wording as still current, which by the time it was written was
@@ -69,8 +69,8 @@ employer name and the client project codename appear below as descriptions rathe
   note below; this refresh checks current HEAD content only, not history.
 
 - [ ] **A3: Git history treatment**
-  PENDING, Yanis decision. Tradeoff document with a real trial run already done:
-  `/Users/yanisnaamane/taff/docs/handoffs/2026-08-04-a3-history-tradeoff.md`. The trial (on a
+  PENDING, the author's decision. Tradeoff document with a real trial run already done:
+  `~/taff/docs/handoffs/2026-08-04-a3-history-tradeoff.md`. The trial (on a
   separate mirror clone, real repo untouched) found: paragraph-excision by `git filter-repo`
   callback produces a genuinely clean history covering both blobs and commit messages (a
   token-only `--replace-text` pass would NOT: 19 blobs tell the whole leak narrative without
@@ -88,13 +88,13 @@ employer name and the client project codename appear below as descriptions rathe
   pipe), 10/10 gates, at commit `285a5c6`, Python 676 passed / 1 skipped / 7 deselected
   (hardware), Swift 488 XCTest (9 skipped) + 47 swift-testing, 0 failures (session report,
   Mission 3). Off-screen renderer pre-verdicts are written into
-  `/Users/yanisnaamane/meeting-scribe/APP_TEST.md` (`§ Design pass`, the "Pre-capture
+  `~/meeting-scribe/APP_TEST.md` (`§ Design pass`, the "Pre-capture
   2026-08-04" block, itemized 1 through 10) against `/tmp/ui-render/library-{light,dark}.png`.
   Five of ten items (2, 3, 5, 7, 8 partial) have renderer-observable PASS notes; five (1, 4, 6,
   9, 10) are explicitly `Design status: UNVERIFIED` because they need the live app or a human
   (glass/materials, selection styling, interaction, the settings pane, and the multi-speaker
   avatar comparison the current fixture can't exercise). **No item carries a human
-  `Design status: VERIFIED` yet, that verdict is Yanis's, in the live app, and is PENDING.**
+  `Design status: VERIFIED` yet, that verdict is the author's, in the live app, and is PENDING.**
 
 - [ ] **A5: Durable visual-verification protocol (Design status format)**
   PENDING. `APP_TEST.md § Design pass` currently uses a `Design status: VERIFIED` /
@@ -117,7 +117,7 @@ employer name and the client project codename appear below as descriptions rathe
   was never parsed into a schedulable workflow. This is not specific to this workflow file:
   GitHub's own Dependency Graph auto-runs fail identically on this repo (2026-08-04 and
   2026-08-05) and on an unrelated repo, `ynaamane/Algo`. Repo Actions settings are fully open
-  (`{"enabled":true,"allowed_actions":"all"}`). Root cause needs Yanis in the GitHub web UI:
+  (`{"enabled":true,"allowed_actions":"all"}`). Root cause needs the author in the GitHub web UI:
   Settings, Billing and plans, spending limit or payment method for Actions (the billing API
   endpoints 404 with the available token, so this could not be confirmed programmatically).
   `ci.yml` is deliberately NOT on `main` yet: the plan's done-criterion ("Linux job green") is
@@ -128,17 +128,17 @@ employer name and the client project codename appear below as descriptions rathe
   check-run annotation reads "The job was not started because your account is locked due to a
   billing issue." The lock is at the ACCOUNT level; public-repo free minutes do not bypass it.
   Billable timing for that run is 0 ms (public repos bill nothing), so unlocking cannot create
-  CI spend here. Unlock is Yanis-only: GitHub Settings, Billing and plans. Re-dispatch
+  CI spend here. Unlock is author-only: GitHub Settings, Billing and plans. Re-dispatch
   afterwards with `gh workflow run ci.yml -R ynaamane/clew`; the `ubuntu` job re-runs on the
   next push. Meanwhile the CI badge was removed from the README until runs resume (`a5c1581`,
-  on Yanis's request; restoration note tracked in the taff ledger).
+  on the author's request; restoration note tracked in the taff ledger).
 
 - [x] **A7: README attribution section + CI badge fix**
   Done. Local commit `4eab296` on `main`, verified: `README.md` only, 13 insertions. Section
   "What I Inherited vs What I Built" added around `README.md:518`, with a table-of-contents
   entry at `README.md:26`; the CI badge at `README.md:4` now points to
   `ynaamane/meeting-scribe/actions/workflows/ci.yml` instead of the upstream repo. Attribution
-  count: **237 of 318 commits** by Yanis, freshly re-measured this session via `git rev-list`
+  count: **237 of 318 commits** by the author, freshly re-measured this session via `git rev-list`
   (one commit landed after the 2026-08-04 measurement of 236/317, itself a correction of the
   original plan's 235/316; use 237/318 as the current number, not the earlier two). Note: the
   section deliberately does not claim multi-sample voiceprint enrollment, since
@@ -163,21 +163,21 @@ employer name and the client project codename appear below as descriptions rathe
   Acknowledgments (consent law by jurisdiction, local-only processing, voiceprints as GDPR
   special-category biometric data, "not legal advice"), plus a cross-reference line added to
   `## Speaker Diarization`. Inserted from
-  `/Users/yanisnaamane/taff/pipeline/research/legal-privacy-notice.md` verbatim, WITHOUT the
+  `~/taff/pipeline/research/legal-privacy-notice.md` verbatim, WITHOUT the
   "cleanup does not currently touch this file" sentence the dossier's own note flagged for
   removal once the cleanup bug above is fixed, which it now is.
 
 - [x] **MIT license intact**
-  Verified this session. `/Users/yanisnaamane/meeting-scribe/LICENSE` exists, standard MIT text,
+  Verified this session. `~/meeting-scribe/LICENSE` exists, standard MIT text,
   upstream copyright notice preserved verbatim: `Copyright (c) 2026 Pascal Berrang`. No
   modification needed, MIT requires the notice survive, not the git history (also confirmed in
   the A3 tradeoff doc as the legal basis for the fresh-start option being license-safe).
 
 - [x] **License structure decision (PolyForm-NC vs MIT vs AGPL)**
-  DONE. Decision: PolyForm Noncommercial 1.0.0 on Yanis's own additions, decided by Yanis
-  2026-08-07 (`/Users/yanisnaamane/taff/pipeline/queue/pending-decisions.jsonl`, id
-  `license-choice`; also recorded in `/Users/yanisnaamane/taff/pipeline/queue/morning-review.md`).
-  Full tradeoff doc: `/Users/yanisnaamane/taff/pipeline/research/license-structure.md` (Variant
+  DONE. Decision: PolyForm Noncommercial 1.0.0 on the author's own additions, decided by the author
+  2026-08-07 (`~/taff/pipeline/queue/pending-decisions.jsonl`, id
+  `license-choice`; also recorded in `~/taff/pipeline/queue/morning-review.md`).
+  Full tradeoff doc: `~/taff/pipeline/research/license-structure.md` (Variant
   A). Applied this session:
   - `LICENSE` moved to `LICENSE-MIT` (`git mv`), a short scope paragraph added above the
     unmodified MIT text (fork point commit `fc8198ea18abe63b8fe450b128d244fcd57f0abb`, verified
@@ -185,8 +185,8 @@ employer name and the client project codename appear below as descriptions rathe
     line updated to "Copyright (c) 2026 Pascal Berrang and the ownscribe contributors". Rest of
     the 21-line MIT block confirmed byte-identical by diff.
   - `LICENSE.md` created: delimitation top-matter (fork point, inherited-MIT permanence,
-    Copyright (c) 2026 Yanis Naamane, the `Required Notice:` line, commercial contact
-    yanis@nymedia.io) followed by the full PolyForm Noncommercial 1.0.0 text, fetched verbatim
+    Copyright (c) 2026 the author, the `Required Notice:` line, commercial contact
+    the author's contact address) followed by the full PolyForm Noncommercial 1.0.0 text, fetched verbatim
     from `https://polyformproject.org/licenses/noncommercial/1.0.0` (via its linked official
     plain-text download) and confirmed byte-identical to the fetched source by `diff` (exit 0)
     and matching MD5.
@@ -198,8 +198,7 @@ employer name and the client project codename appear below as descriptions rathe
   - `pyproject.toml`: `License :: OSI Approved :: MIT License` classifier removed (now false);
     `license` field changed to `{ text = "PolyForm-Noncommercial-1.0.0 AND MIT" }` (PolyForm-NC
     has no registered SPDX identifier, so the free-text form is used rather than a bare string
-    that would misrepresent itself as a valid SPDX expression); `maintainers = [{ name = "Yanis
-    Naamane", email = "yanis@nymedia.io" }]` added, `authors` (Pascal Berrang) unchanged. Verified
+    that would misrepresent itself as a valid SPDX expression); `maintainers = [{ name = "the author", email = "the author's contact address" }]` added, `authors` (Pascal Berrang) unchanged. Verified
     parseable (`tomllib.load`) and resolvable (`uv run` builds the package without new warnings
     beyond the pre-existing uv-version one).
   Proof: this session's commits on `main` (see git log for SHAs) touching `LICENSE-MIT`,
@@ -261,12 +260,12 @@ employer name and the client project codename appear below as descriptions rathe
   Done 2026-08-07, superseded and folded into the full Clew rename below: `pyproject.toml`'s
   `name` is now `"clew"`, no longer the upstream `ownscribe` PyPI namespace.
 
-- [x] **Full product rename: ownscribe / MeetingScribe -> Clew (decision Yanis 2026-08-07)**
-  Done. Naming dossier: `/Users/yanisnaamane/taff/pipeline/research/naming-dossier.md`. Scope
+- [x] **Full product rename: ownscribe / MeetingScribe -> Clew (author's decision 2026-08-07)**
+  Done. Naming dossier: `~/taff/pipeline/research/naming-dossier.md`. Scope
   and proof, this session:
   - GitHub remote renamed to `ynaamane/clew` (repo itself already renamed on GitHub before this
     session; `git remote set-url` + `git fetch` verified against the new URL). The local checkout
-    directory intentionally STAYS `/Users/yanisnaamane/meeting-scribe` (other sessions' docs
+    directory intentionally STAYS `~/meeting-scribe` (other sessions' docs
     reference that path).
   - Python package: `src/ownscribe/` -> `src/clew/` (`git mv`), every `from ownscribe` / `import
     ownscribe` rewritten to `clew` across `src/`, `tests/`, `pilot/`, `scripts/`.
@@ -279,7 +278,7 @@ employer name and the client project codename appear below as descriptions rathe
     never `clew.cli.cli()`, so the CliRunner-driven test suite can never trigger a real move --
     see `main()`'s docstring in `src/clew/cli.py`). `CLEW_PROGRESS` env var replaces
     `OWNSCRIBE_PROGRESS`, which still works as a fallback. Migration ran for real on this machine
-    during verification (see caveat below) and moved Yanis's actual config and 12 real meeting
+    during verification (see caveat below) and moved the author's actual config and 12 real meeting
     directories intact, then `tests/test_envelope.py`'s real-file reference test found the
     migrated recording at its new path and passed.
   - macOS app, display-level: `CFBundleName` -> `Clew` (both plists), `NSAudioCaptureUsageDescription`
@@ -331,7 +330,7 @@ employer name and the client project codename appear below as descriptions rathe
   installed (`which` checked all four, all absent), and no Makefile exists to define a target
   either. Regenerating would mean building a brand-new capture pipeline from scratch, not
   reusing existing tooling, which is out of scope for a rename pass and risks producing a lower
-  quality artifact than the original without Yanis's input on what the demo should show. The
+  quality artifact than the original without the author's input on what the demo should show. The
   GIFs also predate the entire fork (claim anchoring, voiceprints, the macOS app all came after
   Feb 2026), so they already showed upstream's original CLI before this rename, not just the old
   product name. Left untouched per instruction: do not fake anything. `pilot/fetch_fallback_clip.py`
@@ -349,7 +348,7 @@ employer name and the client project codename appear below as descriptions rathe
 
 ## Post-flip status (2026-08-10)
 
-The final gate below was satisfied: Yanis gave the explicit go and executed the flip himself
+The final gate below was satisfied: the author gave the explicit go and executed the flip himself
 on 2026-08-10; `gh repo view ynaamane/clew` confirms `private: false`. Post-flip hygiene, each
 point verified against the PUBLIC rendering, not the local tree:
 
@@ -366,9 +365,9 @@ point verified against the PUBLIC rendering, not the local tree:
   re-read after the edit. Previous description ("... Personal tool.") is recorded in the
   session log if a rollback is ever wanted.
 - Profile pin: not possible via API (GraphQL schema introspected: no profile-pin mutation
-  exists, only `pinIssue` and friends). One manual click left for Yanis: profile, Customize
+  exists, only `pinIssue` and friends). One manual click left for the author: profile, Customize
   your pins, check `clew`.
-- First upstream PR opened with Yanis's explicit go: `paberr/ownscribe#41`, head
+- First upstream PR opened with the author's explicit go: `paberr/ownscribe#41`, head
   `ynaamane:fix-output-dir-rename-collision` (local branch `a10-pr01`, tip `5e51f39`, on the
   true upstream base `afc1d18`). Rendered PR page checked: zero em/en-dashes, zero internal
   tokens.
@@ -376,6 +375,6 @@ point verified against the PUBLIC rendering, not the local tree:
 
 ## Final gate
 
-**Yanis reads this checklist end to end and gives an explicit go before any
+**the author reads this checklist end to end and gives an explicit go before any
 `gh repo edit --visibility public` is run. This checklist, and the agents that produced it,
 never execute that command themselves: visibility changes are a human-only action, always.**
